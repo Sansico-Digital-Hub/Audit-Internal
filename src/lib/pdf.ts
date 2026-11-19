@@ -128,6 +128,9 @@ export async function buildPdf(report: PdfReport) {
   const plotRight = RIGHT - 8;
   const plotH = plotTop - plotBottom;
   const groups = report.groups;
+  const latestScores = groups.map((g) => g.latest).filter((v): v is number => v != null);
+  const minLatest = latestScores.length ? Math.min(...latestScores) : null;
+  const lowestLatest = minLatest != null && minLatest < STD ? minLatest : null;
   const barsPerGroup = Math.max(1, report.weekLabels.length);
   const groupW = groups.length ? (plotRight - plotLeft) / groups.length : plotRight - plotLeft;
   const inner = Math.max(8, groupW - 8);
@@ -146,7 +149,7 @@ export async function buildPdf(report: PdfReport) {
   }
   groups.forEach((g, gi) => {
     const gx = plotLeft + gi * groupW;
-    if (g.latest != null && g.latest < WARN) {
+    if (g.latest != null && (g.latest < WARN || (lowestLatest != null && g.latest === lowestLatest))) {
       rect(gx + 1, plotBottom, groupW - 2, plotH, pink);
     }
     const totalW = barsPerGroup * barW + (barsPerGroup - 1) * barGap;

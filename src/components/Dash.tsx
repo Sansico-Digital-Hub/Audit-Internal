@@ -276,7 +276,7 @@ export function ProdDashboard({
         <div className="pnl-h">
           <h3>Performance Process Audit{lastW ? ' · WE ' + dateLabel(lastW) : ''}</h3>
           <span className="muted" style={{ fontSize: 12 }}>
-            {filters.weeks} minggu terakhir di rentang. Angka dalam batang = poin komponen. Latar merah muda = skor terbaru di bawah {WARN}.
+            {filters.weeks} minggu terakhir di rentang. Angka dalam batang = poin komponen. Latar merah muda = skor terbaru area terendah di bawah standar atau di bawah {WARN}.
           </span>
         </div>
         <SectionLegend sections={sections} />

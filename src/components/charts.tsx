@@ -44,6 +44,22 @@ export const StdBarLegend = () => (
   </div>
 );
 
+function latestTotals(bw: ReturnType<typeof byWeek>, weeks: string[], areas: { id: string }[]) {
+  const totals = new Map<string, number>();
+  for (const area of areas) {
+    const last = [...weeks].reverse().map((w) => bw.map[w]?.[area.id]).find(Boolean);
+    const total = last ? calcOf(last).total : null;
+    if (total != null) totals.set(area.id, total);
+  }
+  return totals;
+}
+
+function lowestLatest(totals: Map<string, number>) {
+  if (!totals.size) return null;
+  const lowest = Math.min(...totals.values());
+  return lowest < STD ? lowest : null;
+}
+
 export function BarSeries({ pts: ptsIn, aria }: { pts: { lab: string; v: number; tip: string }[]; aria: string }) {
   const pts = ptsIn.filter((p) => Number.isFinite(p.v));
   if (!pts.length) return <div className="empty">Belum ada data pada rentang tanggal ini.</div>;
@@ -215,6 +231,8 @@ function ChartAv({
   const y = (v: number) => T + ((100 - v) / 100) * PB;
   const grid: number[] = [];
   for (let v = 0; v <= 100; v += 20) grid.push(v);
+  const latest = latestTotals(bw, weeks, areas);
+  const lowest = lowestLatest(latest);
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
@@ -231,8 +249,8 @@ function ChartAv({
         </g>
       ))}
       {areas.map((a, ai) => {
-        const last = [...weeks].reverse().map((w) => bw.map[w]?.[a.id]).find(Boolean);
-        if (last && calcOf(last).total! < WARN)
+        const total = latest.get(a.id);
+        if (total != null && (total < WARN || (lowest != null && total === lowest)))
           return (
             <rect
               key={`bg${ai}`}
@@ -353,6 +371,8 @@ function ChartAh({
   const x = (v: number) => L + (v / 100) * (W - L - R);
   const grid: number[] = [];
   for (let v = 0; v <= 100; v += 20) grid.push(v);
+  const latest = latestTotals(bw, weeks, areas);
+  const lowest = lowestLatest(latest);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }} role="img" aria-label="Skor audit per area dan komponen">
       {grid.map((v) => (
@@ -365,12 +385,12 @@ function ChartAh({
       ))}
       {areas.map((a, ai) => {
         const y0 = T + ai * rowH;
-        const last = [...weeks].reverse().map((w) => bw.map[w]?.[a.id]).find(Boolean);
+        const total = latest.get(a.id);
         const nm = wrapName(a.name, 17);
         const ty = y0 + rowH / 2 - (nm.length - 1) * 6 + 3;
         return (
           <g key={a.id}>
-            {last && calcOf(last).total! < WARN && (
+            {total != null && (total < WARN || (lowest != null && total === lowest)) && (
               <rect x={2} y={y0 + 1} width={W - 4} height={rowH - 2} fill="var(--bad-bg)" opacity={0.7} rx={4} />
             )}
             {nm.map((ln, li) => (
