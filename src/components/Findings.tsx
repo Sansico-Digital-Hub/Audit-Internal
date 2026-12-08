@@ -162,8 +162,9 @@ export default function Findings({
       <div>
         <h2>{role === 'prod' ? 'Action Plan · ' + scopeName : 'Tindak Lanjut Temuan'}</h2>
         <p className="muted" style={{ margin: '4px 0 0' }}>
-          Isi action plan, PIC, dan due date. Foto bukti bisa dihapus/diganti sebelum Closed; setelah Closed foto tidak bisa
-          diubah. Skor audit tidak berubah.
+          Isi action plan, PIC, dan due date. Deadline 16:00 WIB: temuan yang belum Closed otomatis ditutup. Tanpa action
+          plan dan bukti, temuan tetap Closed dengan keterangan “Tidak submit tepat waktu”. Foto bukti bisa dihapus/diganti
+          sebelum Closed; setelah Closed foto tidak bisa diubah. Skor audit tidak berubah.
         </p>
       </div>
 
@@ -202,7 +203,7 @@ export default function Findings({
             className="btn ghost"
             type="button"
             onClick={() => {
-              const rows: FindingExportRow[] = list.map((x) => ({ date: x.date, area: x.area, n: x.n, t: x.t, finding: x.f.finding, rootCause: x.f.rootCause, plan: x.f.plan, pic: x.f.pic, due: x.f.due, status: x.f.status, photos: x.f.photos, donePhotos: x.f.donePhotos, closedAt: x.f.closedAt }));
+              const rows: FindingExportRow[] = list.map((x) => ({ date: x.date, area: x.area, n: x.n, t: x.t, finding: x.f.finding, rootCause: x.f.rootCause, plan: x.f.plan, pic: x.f.pic, due: x.f.due, status: x.f.status, photos: x.f.photos, donePhotos: x.f.donePhotos, closedAt: x.f.closedAt, closeNote: x.f.closeNote }));
               download('temuan-audit-internal.csv', csvFinds(rows));
             }}
           >
@@ -308,6 +309,7 @@ export default function Findings({
               <span className="muted">{dateLabel(x.date)}</span>
               <span className={`pill ${st === 'Closed' ? 'good' : od ? 'bad' : st === 'Progress' ? 'warn' : 'na'}`}>{od ? 'Lewat due date' : st}</span>
               {x.f.closedAt && st === 'Closed' && <span className="muted" style={{ fontSize: 12 }}>closed {dateLabel(x.f.closedAt)}</span>}
+              {x.f.closeNote && st === 'Closed' && <span style={{ fontSize: 12, color: 'var(--bad)' }}>{x.f.closeNote}</span>}
             </div>
             <div className="muted">{x.t}</div>
             <div className="find">{x.f.finding}</div>
@@ -358,7 +360,7 @@ export default function Findings({
                       reload();
                       return;
                     }
-                    patch(x, { status: e.target.value, closedAt: e.target.value === 'Closed' ? today() : '' });
+                    patch(x, { status: e.target.value, closedAt: e.target.value === 'Closed' ? today() : '', closeNote: '' });
                   }}
                 >
                   {STATUSES.map((s) => (

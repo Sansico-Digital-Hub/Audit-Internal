@@ -47,6 +47,7 @@ export interface Finding {
   photos?: string[];
   donePhotos?: string[];
   closedAt?: string;
+  closeNote?: string;
 }
 
 export interface ScoreSection {

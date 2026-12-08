@@ -697,7 +697,7 @@ export default function History({
                                   value={status}
                                   onChange={(e) => {
                                     const v = e.target.value;
-                                    patchFinding(+n, { status: v, closedAt: v === 'Closed' ? f.closedAt || today() : '' });
+                                    patchFinding(+n, { status: v, closedAt: v === 'Closed' ? f.closedAt || today() : '', closeNote: '' });
                                   }}
                                 >
                                   {STATUSES.map((s) => (
@@ -850,6 +850,7 @@ export default function History({
                               Status: {f.status || 'Open'}
                               {f.closedAt ? ` · closed ${dateLabel(f.closedAt)}` : ''}
                             </div>
+                            {f.closeNote && <div style={{ color: 'var(--bad)' }}>{f.closeNote}</div>}
                           </div>
                         )}
                         {(f.photos || []).length > 0 && (
