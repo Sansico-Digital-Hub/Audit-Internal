@@ -98,8 +98,8 @@ export default function Findings({
       });
       toast('Tersimpan');
       reload();
-    } catch {
-      toast('Gagal menyimpan perubahan.');
+    } catch (e) {
+      toast(e instanceof Error && e.message ? e.message : 'Gagal menyimpan perubahan.');
     }
     setBusy(false);
   }
@@ -354,6 +354,8 @@ export default function Findings({
                 Status
                 <select
                   value={st}
+                  disabled={role === 'prod' && st === 'Closed'}
+                  title={role === 'prod' && st === 'Closed' ? 'Hanya auditor/admin yang dapat membuka kembali temuan Closed.' : undefined}
                   onChange={(e) => {
                     if (e.target.value === 'Closed' && !(x.f.donePhotos || []).length) {
                       toast('Unggah foto bukti action plan dulu sebelum Closed.');
@@ -367,6 +369,11 @@ export default function Findings({
                     <option key={s}>{s}</option>
                   ))}
                 </select>
+                {role === 'prod' && st === 'Closed' && (
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    Hanya auditor/admin yang dapat membuka kembali temuan Closed.
+                  </span>
+                )}
               </label>
             </div>
             <div>

@@ -28,6 +28,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       return NextResponse.json({ error: 'Temuan sudah Closed. Foto bukti tidak dapat ditambah lagi.' }, { status: 403 });
     }
   }
+  if (s.role === 'prod' && b?.n != null && b?.patch && typeof b.patch === 'object' && 'status' in b.patch) {
+    const f = (cur.finds as Record<string, { status?: string } | undefined>)[String(b.n)];
+    if ((f?.status || 'Open') === 'Closed' && String((b.patch as { status?: unknown }).status) !== 'Closed') {
+      return NextResponse.json({ error: 'Hanya auditor/admin yang dapat membuka kembali temuan yang sudah Closed.' }, { status: 403 });
+    }
+  }
 
   const set: Record<string, unknown> = {};
   if (b?.fields && typeof b.fields === 'object') {
