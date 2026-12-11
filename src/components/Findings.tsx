@@ -10,6 +10,7 @@ import { MAXPH_ACTION, STATUSES } from '@/lib/constants';
 import { api, compress, download } from '@/lib/client';
 import { csvFinds, type FindingExportRow } from '@/lib/csv';
 import { dateLabel, today } from '@/lib/format';
+import { wibDate } from '@/lib/wib';
 import { nl, unitById } from '@/lib/scoring';
 import type { Audit, DeptAudit, Finding } from '@/lib/types';
 
@@ -43,6 +44,9 @@ export default function Findings({
   const [busy, setBusy] = useState(false);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [confirmPhoto, setConfirmPhoto] = useState<{ x: Row; key: 'photos' | 'donePhotos'; id: string } | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkConfirm, setBulkConfirm] = useState<{ status: 'Closed' | 'Open'; items: Row[] } | null>(null);
 
   const resolveArea = (id: string) => areas.find((a) => a.id === id)?.name || id;
   const VA = role === 'prod' ? audits.filter((a) => a.areaId === session?.area) : audits;
@@ -77,6 +81,13 @@ export default function Findings({
   if (filters.farea !== 'all') list = list.filter((x) => x.areaId === filters.farea);
   if (filters.from) list = list.filter((x) => x.date >= filters.from);
   if (filters.to) list = list.filter((x) => x.date <= filters.to);
+
+  const rowKey = (x: Row) => `${x.src}:${x.aid}:${x.n}`;
+  const selectedRows = list.filter((x) => selected.has(rowKey(x)));
+  const setFilter = (patch: Partial<Omit<Filters, 'set'>>) => {
+    setSelected(new Set());
+    filters.set(patch);
+  };
 
   const areaOpts: [string, string][] = [];
   if (role === 'prod') {
@@ -157,12 +168,66 @@ export default function Findings({
     reload();
   }
 
+  function toggleSelected(x: Row) {
+    const key = rowKey(x);
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function openBulk(status: 'Closed' | 'Open') {
+    const targets = selectedRows.filter((x) =>
+      status === 'Closed' ? (x.f.status || 'Open') !== 'Closed' : (x.f.status || 'Open') === 'Closed',
+    );
+    if (!targets.length) {
+      toast(status === 'Closed' ? 'Tidak ada temuan terbuka yang dipilih.' : 'Tidak ada temuan Closed yang dipilih.');
+      return;
+    }
+    if (status === 'Open' && role === 'prod') {
+      toast('Hanya auditor/admin yang dapat membuka kembali temuan Closed.');
+      return;
+    }
+    if (status === 'Closed') {
+      const missing = targets.filter((x) => !(x.f.donePhotos || []).length).length;
+      if (missing) {
+        toast(`${missing} temuan belum punya bukti action plan.`);
+        return;
+      }
+    }
+    setBulkConfirm({ status, items: targets });
+  }
+
+  async function applyBulk() {
+    if (!bulkConfirm) return;
+    const target = bulkConfirm;
+    setBulkConfirm(null);
+    setBusy(true);
+    try {
+      await api('/api/findings/status', {
+        method: 'POST',
+        body: JSON.stringify({
+          status: target.status,
+          items: target.items.map((x) => ({ src: x.src, id: x.aid, n: x.n })),
+        }),
+      });
+      toast(target.status === 'Closed' ? `${target.items.length} temuan ditutup` : `${target.items.length} temuan dibuka kembali`);
+      setSelected(new Set());
+      reload();
+    } catch (e) {
+      toast(e instanceof Error && e.message ? e.message : 'Gagal mengubah status temuan.');
+    }
+    setBusy(false);
+  }
+
   return (
     <>
       <div>
         <h2>{role === 'prod' ? 'Action Plan · ' + scopeName : 'Tindak Lanjut Temuan'}</h2>
         <p className="muted" style={{ margin: '4px 0 0' }}>
-          Isi action plan, PIC, dan due date. Deadline 16:00 WIB: temuan yang belum Closed otomatis ditutup. Tanpa action
+          Isi action plan, PIC, dan due date. Deadline 18:00 WIB: temuan yang belum Closed otomatis ditutup. Tanpa action
           plan dan bukti, temuan tetap Closed dengan keterangan “Tidak submit tepat waktu”. Foto bukti bisa dihapus/diganti
           sebelum Closed; setelah Closed foto tidak bisa diubah. Skor audit tidak berubah.
         </p>
@@ -171,7 +236,7 @@ export default function Findings({
       <div className="filters">
         <label className="f">
           Status
-          <select value={filters.fstatus} onChange={(e) => filters.set({ fstatus: e.target.value })}>
+          <select value={filters.fstatus} onChange={(e) => setFilter({ fstatus: e.target.value })}>
             {[['open', 'Belum closed'], ['overdue', 'Lewat due date'], ['closed', 'Closed'], ['all', 'Semua']].map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
@@ -181,7 +246,7 @@ export default function Findings({
         </label>
         <label className="f">
           Area / unit
-          <select value={filters.farea} onChange={(e) => filters.set({ farea: e.target.value })}>
+          <select value={filters.farea} onChange={(e) => setFilter({ farea: e.target.value })}>
             <option value="all">Semua</option>
             {areaOpts.map(([v, l]) => (
               <option key={v} value={v}>
@@ -192,12 +257,22 @@ export default function Findings({
         </label>
         <label className="f">
           Dari
-          <input type="date" value={filters.from} onChange={(e) => filters.set({ from: e.target.value, preset: 'custom' })} />
+          <input type="date" value={filters.from} onChange={(e) => setFilter({ from: e.target.value, preset: 'custom' })} />
         </label>
         <label className="f">
           Sampai
-          <input type="date" value={filters.to} onChange={(e) => filters.set({ to: e.target.value, preset: 'custom' })} />
+          <input type="date" value={filters.to} onChange={(e) => setFilter({ to: e.target.value, preset: 'custom' })} />
         </label>
+        <button
+          className={selectMode ? 'btn' : 'btn ghost'}
+          type="button"
+          onClick={() => {
+            setSelectMode((v) => !v);
+            setSelected(new Set());
+          }}
+        >
+          {selectMode ? 'Selesai pilih' : 'Pilih temuan'}
+        </button>
         {role !== 'prod' && (
           <button
             className="btn ghost"
@@ -211,6 +286,36 @@ export default function Findings({
           </button>
         )}
       </div>
+
+      {selectMode && (
+        <div
+          className="card"
+          style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '12px 14px', marginBottom: 12 }}
+        >
+          <b>{selectedRows.length} dipilih</b>
+          <button
+            className="btn ghost sm"
+            type="button"
+            disabled={!list.length}
+            onClick={() => setSelected(selectedRows.length === list.length && list.length ? new Set() : new Set(list.map(rowKey)))}
+          >
+            {selectedRows.length === list.length && list.length ? 'Batal pilih semua' : 'Pilih semua'}
+          </button>
+          <button className="btn sm" type="button" disabled={busy || !selectedRows.length} onClick={() => openBulk('Closed')}>
+            Tutup temuan
+          </button>
+          {role !== 'prod' && (
+            <button className="btn sm" type="button" disabled={busy || !selectedRows.length} onClick={() => openBulk('Open')}>
+              Buka kembali
+            </button>
+          )}
+          {role === 'prod' && (
+            <span className="muted" style={{ fontSize: 12 }}>
+              Buka kembali hanya dapat dilakukan auditor/admin.
+            </span>
+          )}
+        </div>
+      )}
 
       {!list.length && <div className="card empty">Tidak ada temuan pada filter ini.</div>}
 
@@ -304,6 +409,15 @@ export default function Findings({
         return (
           <article className="card fcard" key={x.src + x.aid + x.n}>
             <div className="hd">
+              {selectMode && (
+                <input
+                  type="checkbox"
+                  aria-label={`Pilih temuan ${x.area} #${nl(x.n)}`}
+                  checked={selected.has(rowKey(x))}
+                  onChange={() => toggleSelected(x)}
+                  style={{ width: 18, height: 18, accentColor: 'var(--accent)' }}
+                />
+              )}
               <b>{x.area}</b>
               <span className="mono muted">#{nl(x.n)}</span>
               <span className="muted">{dateLabel(x.date)}</span>
@@ -362,7 +476,7 @@ export default function Findings({
                       reload();
                       return;
                     }
-                    patch(x, { status: e.target.value, closedAt: e.target.value === 'Closed' ? today() : '', closeNote: '' });
+                    patch(x, { status: e.target.value, closedAt: e.target.value === 'Closed' ? wibDate() : '', closeNote: '' });
                   }}
                 >
                   {STATUSES.map((s) => (
@@ -425,6 +539,31 @@ export default function Findings({
                 }}
               >
                 Hapus foto
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {bulkConfirm && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bulk-status-title">
+          <div className="modal-card">
+            <span className="modal-ic">
+              <IconAlert size={22} />
+            </span>
+            <h3 id="bulk-status-title">
+              {bulkConfirm.status === 'Closed' ? `Tutup ${bulkConfirm.items.length} temuan?` : `Buka kembali ${bulkConfirm.items.length} temuan?`}
+            </h3>
+            <p className="muted">
+              {bulkConfirm.status === 'Closed'
+                ? 'Status semua temuan terpilih akan diubah menjadi Closed.'
+                : 'Status semua temuan terpilih akan diubah kembali menjadi Open.'}
+            </p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button className="btn ghost" type="button" onClick={() => setBulkConfirm(null)}>
+                Batal
+              </button>
+              <button className="btn" type="button" disabled={busy} onClick={applyBulk}>
+                {bulkConfirm.status === 'Closed' ? 'Tutup temuan' : 'Buka kembali'}
               </button>
             </div>
           </div>

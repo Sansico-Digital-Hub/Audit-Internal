@@ -1,0 +1,103 @@
+import { NextResponse } from 'next/server';
+import { eq, inArray } from 'drizzle-orm';
+import { db } from '@/lib/db';
+import { audits, deptAudits } from '@/lib/db/schema';
+import { readSession } from '@/lib/auth';
+import { wibDate } from '@/lib/wib';
+import type { Finding } from '@/lib/types';
+
+type Item = { src: 'p' | 'd'; id: string; n: number };
+type Status = 'Open' | 'Closed';
+
+const MAX_ITEMS = 200;
+
+function uniqueItems(value: unknown): Item[] {
+  if (!Array.isArray(value)) return [];
+  const out = new Map<string, Item>();
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as { src?: unknown; id?: unknown; n?: unknown };
+    const n = Number(item.n);
+    if ((item.src !== 'p' && item.src !== 'd') || typeof item.id !== 'string' || !Number.isInteger(n)) continue;
+    out.set(`${item.src}:${item.id}:${n}`, { src: item.src, id: item.id, n });
+  }
+  return [...out.values()];
+}
+
+export async function POST(req: Request) {
+  const s = await readSession();
+  if (!s) return NextResponse.json({ error: 'Belum masuk.' }, { status: 401 });
+
+  const body = await req.json().catch(() => ({}));
+  const status: Status | null = body?.status === 'Closed' ? 'Closed' : body?.status === 'Open' ? 'Open' : null;
+  const items = uniqueItems(body?.items);
+  if (!status) return NextResponse.json({ error: 'Status tidak valid.' }, { status: 400 });
+  if (!items.length) return NextResponse.json({ error: 'Tidak ada temuan yang dipilih.' }, { status: 400 });
+  if (items.length > MAX_ITEMS) return NextResponse.json({ error: `Maksimal ${MAX_ITEMS} temuan per proses.` }, { status: 400 });
+  const actor = s;
+  const nextStatus: Status = status;
+
+  const pIds = [...new Set(items.filter((i) => i.src === 'p').map((i) => i.id))];
+  const dIds = [...new Set(items.filter((i) => i.src === 'd').map((i) => i.id))];
+  const pRows = pIds.length ? await db.select().from(audits).where(inArray(audits.id, pIds)) : [];
+  const dRows = dIds.length ? await db.select().from(deptAudits).where(inArray(deptAudits.id, dIds)) : [];
+  const pMap = new Map(pRows.map((r) => [r.id, r]));
+  const dMap = new Map(dRows.map((r) => [r.id, r]));
+  const nextP = new Map<string, Record<string, Finding>>();
+  const nextD = new Map<string, Record<string, Finding>>();
+  const today = wibDate();
+  let missingEvidence = 0;
+
+  function apply(row: { id: string }, findsIn: unknown, itemsForRow: Item[], scope: string | null, makeNext: (id: string, finds: Record<string, Finding>) => void) {
+    if (actor.role === 'prod' && scope !== actor.area) return { forbidden: 'scope' as const };
+    const finds = { ...(findsIn as Record<string, Finding>) };
+    for (const item of itemsForRow) {
+      const f = finds[String(item.n)];
+      if (!f) return { missing: true };
+      if ((f.status || 'Open') === nextStatus) continue;
+      if (actor.role === 'prod' && nextStatus === 'Open' && (f.status || 'Open') === 'Closed') return { forbidden: 'reopen' as const };
+      if (nextStatus === 'Closed' && (f.status || 'Open') !== 'Closed' && !(f.donePhotos || []).length) missingEvidence++;
+      finds[String(item.n)] = {
+        ...f,
+        status: nextStatus,
+        closedAt: nextStatus === 'Closed' ? today : '',
+        closeNote: undefined,
+      };
+    }
+    makeNext(row.id, finds);
+    return {};
+  }
+
+  for (const id of pIds) {
+    const row = pMap.get(id);
+    if (!row) return NextResponse.json({ error: 'Audit tidak ditemukan.' }, { status: 404 });
+    const result = apply(row, row.finds, items.filter((i) => i.src === 'p' && i.id === id), row.areaId, (key, finds) => nextP.set(key, finds));
+    if (result.forbidden) return NextResponse.json({ error: result.forbidden === 'scope' ? 'Di luar area Anda.' : 'Hanya auditor/admin yang dapat membuka kembali temuan Closed.' }, { status: 403 });
+    if (result.missing) return NextResponse.json({ error: 'Temuan tidak ditemukan.' }, { status: 404 });
+  }
+  for (const id of dIds) {
+    const row = dMap.get(id);
+    if (!row) return NextResponse.json({ error: 'Audit tidak ditemukan.' }, { status: 404 });
+    const result = apply(row, row.finds, items.filter((i) => i.src === 'd' && i.id === id), row.unit, (key, finds) => nextD.set(key, finds));
+    if (result.forbidden) return NextResponse.json({ error: result.forbidden === 'scope' ? 'Di luar unit Anda.' : 'Hanya auditor/admin yang dapat membuka kembali temuan Closed.' }, { status: 403 });
+    if (result.missing) return NextResponse.json({ error: 'Temuan tidak ditemukan.' }, { status: 404 });
+  }
+
+  if (missingEvidence) {
+    return NextResponse.json(
+      { error: `${missingEvidence} temuan belum punya bukti action plan.` },
+      { status: 400 },
+    );
+  }
+
+  await db.transaction(async (tx) => {
+    for (const [id, finds] of nextP) {
+      await tx.update(audits).set({ finds }).where(eq(audits.id, id));
+    }
+    for (const [id, finds] of nextD) {
+      await tx.update(deptAudits).set({ finds }).where(eq(deptAudits.id, id));
+    }
+  });
+
+  return NextResponse.json({ ok: true, updated: items.length });
+}

@@ -3,20 +3,15 @@ import { db } from './db';
 import { audits, deptAudits } from './db/schema';
 import { getConfig, setConfig } from './config-store';
 import type { Finding } from './types';
+import { wibClock } from './wib';
 
-const KEY = 'autoCloseDate';
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-const CUTOFF_MINUTES = 16 * 60;
+const KEY = 'autoCloseDate18';
+const CUTOFF_MINUTES = 18 * 60;
 const LATE_NOTE = 'Tidak submit tepat waktu';
-
-function wibClock(now = Date.now()) {
-  const d = new Date(now + WIB_OFFSET_MS);
-  return { date: d.toISOString().slice(0, 10), minutes: d.getUTCHours() * 60 + d.getUTCMinutes() };
-}
 
 function cutoffMs(date: string) {
   const [y, m, d] = date.split('-').map(Number);
-  return Date.UTC(y, m - 1, d, 9, 0, 0); // 16:00 WIB = 09:00 UTC
+  return Date.UTC(y, m - 1, d, 11, 0, 0); // 18:00 WIB = 11:00 UTC
 }
 
 export function closeLateFinds(finds: unknown, date: string): Record<string, Finding> | null {

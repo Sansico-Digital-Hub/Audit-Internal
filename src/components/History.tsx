@@ -6,7 +6,8 @@ import { useApp } from './ctx';
 import { IconClose, IconEdit } from './icons';
 import { api, compress } from '@/lib/client';
 import { MAXPH, MAXPH_ACTION, PRODUCT_SECTIONS, STATUSES } from '@/lib/constants';
-import { cls, dateLabel, fmt, today } from '@/lib/format';
+import { cls, dateLabel, fmt } from '@/lib/format';
+import { wibDate } from '@/lib/wib';
 import { calc, cmp, inSec, nl, unitById, unitSecs, withCalc } from '@/lib/scoring';
 import type { Answer, Audit, DeptAudit, Finding } from '@/lib/types';
 
@@ -697,7 +698,7 @@ export default function History({
                                   value={status}
                                   onChange={(e) => {
                                     const v = e.target.value;
-                                    patchFinding(+n, { status: v, closedAt: v === 'Closed' ? f.closedAt || today() : '', closeNote: '' });
+                                    patchFinding(+n, { status: v, closedAt: v === 'Closed' ? f.closedAt || wibDate() : '', closeNote: '' });
                                   }}
                                 >
                                   {STATUSES.map((s) => (
