@@ -743,6 +743,34 @@ svg .std {
 .filters label.f {
   min-width: 150px;
 }
+.filters.finds-filters {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.9fr) minmax(150px, 1.2fr) minmax(130px, 1fr) minmax(130px, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.finds-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.finds-actions .btn {
+  white-space: nowrap;
+}
+.schedule-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.schedule-row label.f {
+  flex: 0 1 220px;
+  min-width: 160px;
+}
+.schedule-row .btn {
+  white-space: nowrap;
+}
 .ph {
   display: grid;
   gap: 8px;
@@ -1858,6 +1886,24 @@ textarea:focus {
   }
   .filters > button {
     grid-column: 1 / -1;
+  }
+  .filters.finds-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .finds-actions {
+    grid-column: 1 / -1;
+  }
+  .finds-actions .btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+  .schedule-row label.f {
+    flex: 1 1 calc(50% - 5px);
+    min-width: 0;
+  }
+  .schedule-row .btn {
+    flex: 1 1 100%;
+    justify-content: center;
   }
   .drawer {
     width: 100%;

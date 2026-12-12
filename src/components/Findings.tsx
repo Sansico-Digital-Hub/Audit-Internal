@@ -235,7 +235,7 @@ export default function Findings({
         </p>
       </div>
 
-      <div className="filters">
+      <div className="filters finds-filters">
         <label className="f">
           Status
           <select value={filters.fstatus} onChange={(e) => setFilter({ fstatus: e.target.value })}>
@@ -265,28 +265,30 @@ export default function Findings({
           Sampai
           <input type="date" value={filters.to} onChange={(e) => setFilter({ to: e.target.value, preset: 'custom' })} />
         </label>
-        <button
-          className={selectMode ? 'btn' : 'btn ghost'}
-          type="button"
-          onClick={() => {
-            setSelectMode((v) => !v);
-            setSelected(new Set());
-          }}
-        >
-          {selectMode ? 'Selesai pilih' : 'Pilih temuan'}
-        </button>
-        {role !== 'prod' && (
+        <div className="finds-actions">
           <button
-            className="btn ghost"
+            className={selectMode ? 'btn' : 'btn ghost'}
             type="button"
             onClick={() => {
-              const rows: FindingExportRow[] = list.map((x) => ({ date: x.date, area: x.area, n: x.n, t: x.t, finding: x.f.finding, rootCause: x.f.rootCause, plan: x.f.plan, pic: x.f.pic, due: x.f.due, status: x.f.status, photos: x.f.photos, donePhotos: x.f.donePhotos, closedAt: x.f.closedAt, closeNote: x.f.closeNote }));
-              download('temuan-audit-internal.csv', csvFinds(rows));
+              setSelectMode((v) => !v);
+              setSelected(new Set());
             }}
           >
-            Unduh CSV temuan
+            {selectMode ? 'Selesai pilih' : 'Pilih temuan'}
           </button>
-        )}
+          {role !== 'prod' && (
+            <button
+              className="btn ghost"
+              type="button"
+              onClick={() => {
+                const rows: FindingExportRow[] = list.map((x) => ({ date: x.date, area: x.area, n: x.n, t: x.t, finding: x.f.finding, rootCause: x.f.rootCause, plan: x.f.plan, pic: x.f.pic, due: x.f.due, status: x.f.status, photos: x.f.photos, donePhotos: x.f.donePhotos, closedAt: x.f.closedAt, closeNote: x.f.closeNote }));
+                download('temuan-audit-internal.csv', csvFinds(rows));
+              }}
+            >
+              Unduh CSV temuan
+            </button>
+          )}
+        </div>
       </div>
 
       {selectMode && (

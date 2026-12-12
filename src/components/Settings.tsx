@@ -636,7 +636,7 @@ export function AccessView() {
         <p className="muted" style={{ marginTop: 0 }}>
           Semua temuan yang belum Closed akan ditutup otomatis setiap minggu pada hari dan jam berikut (WIB).
         </p>
-        <div className="meta" style={{ padding: 0 }}>
+        <div className="schedule-row">
           <label className="f">
             Hari
             <select value={autoDay} onChange={(e) => setAutoDay(Number(e.target.value))}>
@@ -651,8 +651,6 @@ export function AccessView() {
             Jam
             <input type="time" value={autoTime} onChange={(e) => setAutoTime(e.target.value)} />
           </label>
-        </div>
-        <div>
           <button className="btn" type="button" disabled={scheduleBusy} onClick={saveSchedule}>
             {scheduleBusy ? 'Menyimpan…' : 'Simpan jadwal'}
           </button>
