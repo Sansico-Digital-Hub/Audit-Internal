@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from './ctx';
 import { IconClose } from './icons';
 import { api, now } from '@/lib/client';
+import { AUTO_CLOSE_DAYS } from '@/lib/auto-close-schedule';
 import { clLabel, clSecOpts } from '@/lib/catalog';
 import { CUSTOM_BASE, ROLE_LABEL } from '@/lib/constants';
 import { nl, unitSecs } from '@/lib/scoring';
@@ -541,13 +542,31 @@ export function CustomItemsView() {
 }
 
 export function AccessView() {
-  const { access, envManaged, scopePins, areas, catalog, session, setup, toast, refresh } = useApp();
+  const { access, envManaged, scopePins, areas, catalog, session, setup, toast, refresh, autoClose } = useApp();
   const [rolePins, setRolePins] = useState<Record<string, string>>({ prod: '', auditor: '', admin: '' });
   const [scopeEdits, setScopeEdits] = useState<Record<string, string>>({});
+  const [autoDay, setAutoDay] = useState(autoClose.day);
+  const [autoTime, setAutoTime] = useState(autoClose.time);
   const [busy, setBusy] = useState(false);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
 
   if (session?.role !== 'admin' && !setup)
     return <div className="card empty">Hanya admin yang bisa mengatur akses.</div>;
+
+  async function saveSchedule() {
+    setScheduleBusy(true);
+    try {
+      await api('/api/config/auto-close', {
+        method: 'PUT',
+        body: JSON.stringify({ day: autoDay, time: autoTime }),
+      });
+      toast('Jadwal auto-close tersimpan');
+      refresh();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+    setScheduleBusy(false);
+  }
 
   async function save() {
     setBusy(true);
@@ -612,6 +631,33 @@ export function AccessView() {
           Atur PIN tiap peran dan tiap area/unit. Hanya admin yang bisa mengubah. Kosongkan kolom yang tidak ingin diubah.
         </p>
       </div>
+      <section className="card pnl">
+        <h3>Jadwal Auto-Close Temuan</h3>
+        <p className="muted" style={{ marginTop: 0 }}>
+          Semua temuan yang belum Closed akan ditutup otomatis setiap minggu pada hari dan jam berikut (WIB).
+        </p>
+        <div className="meta" style={{ padding: 0 }}>
+          <label className="f">
+            Hari
+            <select value={autoDay} onChange={(e) => setAutoDay(Number(e.target.value))}>
+              {AUTO_CLOSE_DAYS.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="f">
+            Jam
+            <input type="time" value={autoTime} onChange={(e) => setAutoTime(e.target.value)} />
+          </label>
+        </div>
+        <div>
+          <button className="btn" type="button" disabled={scheduleBusy} onClick={saveSchedule}>
+            {scheduleBusy ? 'Menyimpan…' : 'Simpan jadwal'}
+          </button>
+        </div>
+      </section>
       <section className="card pnl">
         {anyEnv && (
           <div className="banner" style={{ marginTop: 0 }}>

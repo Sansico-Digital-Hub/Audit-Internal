@@ -4,14 +4,15 @@ import { audits, deptAudits } from './db/schema';
 import { getConfig, setConfig } from './config-store';
 import type { Finding } from './types';
 import { wibClock } from './wib';
+import { autoCloseMinutes, normalizeAutoClose } from './auto-close-schedule';
 
-const KEY = 'autoCloseDate18';
-const CUTOFF_MINUTES = 18 * 60;
+const KEY = 'autoCloseLastRun';
 const LATE_NOTE = 'Tidak submit tepat waktu';
 
-function cutoffMs(date: string) {
+function cutoffMs(date: string, time: string) {
   const [y, m, d] = date.split('-').map(Number);
-  return Date.UTC(y, m - 1, d, 11, 0, 0); // 18:00 WIB = 11:00 UTC
+  const [hh, mm] = time.split(':').map(Number);
+  return Date.UTC(y, m - 1, d, hh - 7, mm, 0);
 }
 
 export function closeLateFinds(finds: unknown, date: string): Record<string, Finding> | null {
@@ -60,11 +61,13 @@ async function closeDeptAudits(date: string, cutoff: number) {
 }
 
 async function runAutoClose() {
-  const { date, minutes } = wibClock();
-  if (minutes < CUTOFF_MINUTES) return;
+  const schedule = normalizeAutoClose(await getConfig('autoCloseSchedule'));
+  const { date, minutes, day } = wibClock();
+  if (day !== schedule.day || minutes < autoCloseMinutes(schedule)) return;
   if ((await getConfig<string>(KEY)) === date) return;
 
-  const changed = (await closeAudits(date, cutoffMs(date))) + (await closeDeptAudits(date, cutoffMs(date)));
+  const cutoff = cutoffMs(date, schedule.time);
+  const changed = (await closeAudits(date, cutoff)) + (await closeDeptAudits(date, cutoff));
   await setConfig(KEY, date);
   if (changed) console.log(`[auto-close] ${changed} audit ditutup untuk ${date}`);
 }

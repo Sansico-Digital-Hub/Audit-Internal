@@ -9,7 +9,7 @@ import type { Finding } from '@/lib/types';
 type Item = { src: 'p' | 'd'; id: string; n: number };
 type Status = 'Open' | 'Closed';
 
-const MAX_ITEMS = 200;
+const MAX_ITEMS = 5000;
 
 function uniqueItems(value: unknown): Item[] {
   if (!Array.isArray(value)) return [];

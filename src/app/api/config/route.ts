@@ -3,6 +3,7 @@ import { readSession } from '@/lib/auth';
 import { getAccess, getConfig, getScopePins } from '@/lib/config-store';
 import { envPin } from '@/lib/pins';
 import { DEFAULT_AREA_NAMES } from '@/lib/seed-data';
+import { normalizeAutoClose } from '@/lib/auto-close-schedule';
 import type { AreasConfig, CustomConfig } from '@/lib/config-store';
 
 const DB_HINT = 'Database tidak siap / tidak terjangkau. Pastikan migrasi sudah dijalankan dan DATABASE_URL benar. Cek /api/health.';
@@ -15,6 +16,7 @@ export async function GET() {
     const areasCfg = await getConfig<AreasConfig>('areas');
     const customCfg = await getConfig<CustomConfig>('customitems');
     const overrides = await getConfig<Record<string, Record<string, { t?: string; r?: string }>>>('itemoverrides');
+    const autoClose = normalizeAutoClose(await getConfig('autoCloseSchedule'));
 
     const stored = (areasCfg?.list || []).filter((a) => a && a.id && typeof a.name === 'string');
     const areas = stored.length
@@ -39,6 +41,7 @@ export async function GET() {
         itemOverrides: overrides || {},
         areas,
         custom: customCfg?.list || [],
+        autoClose,
       },
       { headers: { 'Cache-Control': 'no-store' } },
     );

@@ -10,6 +10,7 @@ import { MAXPH_ACTION, STATUSES } from '@/lib/constants';
 import { api, compress, download } from '@/lib/client';
 import { csvFinds, type FindingExportRow } from '@/lib/csv';
 import { dateLabel, today } from '@/lib/format';
+import { autoCloseDayLabel } from '@/lib/auto-close-schedule';
 import { wibDate } from '@/lib/wib';
 import { nl, unitById } from '@/lib/scoring';
 import type { Audit, DeptAudit, Finding } from '@/lib/types';
@@ -37,7 +38,7 @@ export default function Findings({
   filters: Filters;
   reload: () => void;
 }) {
-  const { catalog, session, areas, toast, openPhoto } = useApp();
+  const { catalog, session, areas, toast, openPhoto, autoClose } = useApp();
   const router = useRouter();
   const role = session?.role;
   const isDept = /^d/.test(session?.area || '');
@@ -227,9 +228,10 @@ export default function Findings({
       <div>
         <h2>{role === 'prod' ? 'Action Plan · ' + scopeName : 'Tindak Lanjut Temuan'}</h2>
         <p className="muted" style={{ margin: '4px 0 0' }}>
-          Isi action plan, PIC, dan due date. Deadline 18:00 WIB: temuan yang belum Closed otomatis ditutup. Tanpa action
-          plan dan bukti, temuan tetap Closed dengan keterangan “Tidak submit tepat waktu”. Foto bukti bisa dihapus/diganti
-          sebelum Closed; setelah Closed foto tidak bisa diubah. Skor audit tidak berubah.
+          Isi action plan, PIC, dan due date. Deadline {autoCloseDayLabel(autoClose.day)} {autoClose.time} WIB: temuan yang
+          belum Closed otomatis ditutup. Tanpa action plan dan bukti, temuan tetap Closed dengan keterangan “Tidak submit
+          tepat waktu”. Foto bukti bisa dihapus/diganti sebelum Closed; setelah Closed foto tidak bisa diubah. Skor audit
+          tidak berubah.
         </p>
       </div>
 
@@ -293,14 +295,16 @@ export default function Findings({
           style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '12px 14px', marginBottom: 12 }}
         >
           <b>{selectedRows.length} dipilih</b>
-          <button
-            className="btn ghost sm"
-            type="button"
-            disabled={!list.length}
-            onClick={() => setSelected(selectedRows.length === list.length && list.length ? new Set() : new Set(list.map(rowKey)))}
-          >
-            {selectedRows.length === list.length && list.length ? 'Batal pilih semua' : 'Pilih semua'}
-          </button>
+          {role === 'admin' && (
+            <button
+              className="btn ghost sm"
+              type="button"
+              disabled={!list.length}
+              onClick={() => setSelected(selectedRows.length === list.length && list.length ? new Set() : new Set(list.map(rowKey)))}
+            >
+              {selectedRows.length === list.length && list.length ? 'Batal pilih semua' : 'Pilih semua'}
+            </button>
+          )}
           <button className="btn sm" type="button" disabled={busy || !selectedRows.length} onClick={() => openBulk('Closed')}>
             Tutup temuan
           </button>
