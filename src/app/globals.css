@@ -238,6 +238,7 @@ label.f {
 input[type="text"],
 input[type="search"],
 input[type="date"],
+input[type="time"],
 input[type="password"],
 select,
 textarea {
@@ -1224,6 +1225,7 @@ header.top {
 input[type="text"],
 input[type="search"],
 input[type="date"],
+input[type="time"],
 input[type="password"],
 select,
 textarea {
@@ -1231,6 +1233,7 @@ textarea {
 }
 input[type="text"]:focus,
 input[type="date"]:focus,
+input[type="time"]:focus,
 input[type="password"]:focus,
 select:focus,
 textarea:focus {
