@@ -15,6 +15,13 @@
       "when": 1793673239554,
       "tag": "0001_nice_nocturne",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797561986313,
+      "tag": "0002_plain_killmonger",
+      "breakpoints": true
     }
   ]
 }

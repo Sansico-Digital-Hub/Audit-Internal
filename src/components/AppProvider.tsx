@@ -9,6 +9,7 @@ import { buildCatalog } from '@/lib/catalog';
 import { api, now } from '@/lib/client';
 import { openCounts } from '@/lib/derive';
 import { DEFAULT_AUTO_CLOSE, normalizeAutoClose, type AutoCloseSchedule } from '@/lib/auto-close-schedule';
+import { normalizeNotifySettings, type NotifySettings } from '@/lib/notify-settings';
 import type { Audit, CustomItem, DeptAudit } from '@/lib/types';
 
 const fetcher = (u: string) => fetch(u, { cache: 'no-store' }).then((r) => r.json());
@@ -41,6 +42,7 @@ interface ConfigResp {
   areas: { id: string; name: string }[];
   custom: CustomItem[];
   autoClose: AutoCloseSchedule;
+  autoCloseNotify?: NotifySettings;
 }
 
 export default function AppProvider({ initialSession, children }: { initialSession: Session; children: React.ReactNode }) {
@@ -163,6 +165,7 @@ export default function AppProvider({ initialSession, children }: { initialSessi
         scopePins: cfg?.scopePins ?? {},
         setup: !!cfg?.setup,
         autoClose: normalizeAutoClose(cfg?.autoClose ?? DEFAULT_AUTO_CLOSE),
+        autoCloseNotify: normalizeNotifySettings(cfg?.autoCloseNotify),
         audits: auditsArr,
         daudits: dauditsArr,
         loading,

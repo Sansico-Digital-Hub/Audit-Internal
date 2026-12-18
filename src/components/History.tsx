@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { useApp } from './ctx';
 import { IconClose, IconEdit } from './icons';
+import { TrailList } from './TrailList';
 import { api, compress } from '@/lib/client';
 import { MAXPH, MAXPH_ACTION, PRODUCT_SECTIONS, STATUSES } from '@/lib/constants';
 import { cls, dateLabel, fmt } from '@/lib/format';
@@ -854,6 +855,7 @@ export default function History({
                             {f.closeNote && <div style={{ color: 'var(--bad)' }}>{f.closeNote}</div>}
                           </div>
                         )}
+                        <TrailList src={isDept(detail) ? 'd' : 'p'} auditId={detail.id} itemN={+n} />
                         {(f.photos || []).length > 0 && (
                           <>
                             <div className="f" style={{ display: 'block', marginTop: 6 }}>Foto temuan</div>

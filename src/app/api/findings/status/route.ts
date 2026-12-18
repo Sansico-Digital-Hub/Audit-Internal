@@ -4,25 +4,13 @@ import { db } from '@/lib/db';
 import { audits, deptAudits } from '@/lib/db/schema';
 import { readSession } from '@/lib/auth';
 import { wibDate } from '@/lib/wib';
+import { MAX_BULK_ITEMS, uniqueBulkItems, type BulkItem } from '@/lib/bulk-items';
+import { logFindingEvent } from '@/lib/trail';
+import { sendNotification } from '@/lib/notify';
 import type { Finding } from '@/lib/types';
 
-type Item = { src: 'p' | 'd'; id: string; n: number };
+type Item = BulkItem;
 type Status = 'Open' | 'Closed';
-
-const MAX_ITEMS = 5000;
-
-function uniqueItems(value: unknown): Item[] {
-  if (!Array.isArray(value)) return [];
-  const out = new Map<string, Item>();
-  for (const raw of value) {
-    if (!raw || typeof raw !== 'object') continue;
-    const item = raw as { src?: unknown; id?: unknown; n?: unknown };
-    const n = Number(item.n);
-    if ((item.src !== 'p' && item.src !== 'd') || typeof item.id !== 'string' || !Number.isInteger(n)) continue;
-    out.set(`${item.src}:${item.id}:${n}`, { src: item.src, id: item.id, n });
-  }
-  return [...out.values()];
-}
 
 export async function POST(req: Request) {
   const s = await readSession();
@@ -30,10 +18,10 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => ({}));
   const status: Status | null = body?.status === 'Closed' ? 'Closed' : body?.status === 'Open' ? 'Open' : null;
-  const items = uniqueItems(body?.items);
+  const items = uniqueBulkItems(body?.items);
   if (!status) return NextResponse.json({ error: 'Status tidak valid.' }, { status: 400 });
   if (!items.length) return NextResponse.json({ error: 'Tidak ada temuan yang dipilih.' }, { status: 400 });
-  if (items.length > MAX_ITEMS) return NextResponse.json({ error: `Maksimal ${MAX_ITEMS} temuan per proses.` }, { status: 400 });
+  if (items.length > MAX_BULK_ITEMS) return NextResponse.json({ error: `Maksimal ${MAX_BULK_ITEMS} temuan per proses.` }, { status: 400 });
   const actor = s;
   const nextStatus: Status = status;
 
@@ -98,6 +86,23 @@ export async function POST(req: Request) {
       await tx.update(deptAudits).set({ finds }).where(eq(deptAudits.id, id));
     }
   });
+
+  for (const item of items) {
+    await logFindingEvent({
+      auditId: item.id,
+      auditSrc: item.src,
+      itemN: item.n,
+      action: nextStatus === 'Closed' ? 'BULK_CLOSE' : 'BULK_REOPEN',
+      actor: { role: actor.role, area: actor.area },
+      details: { status: nextStatus, count: items.length },
+    });
+  }
+
+  await sendNotification(
+    nextStatus === 'Open' ? 'Temuan dibuka kembali' : 'Temuan ditutup',
+    `${items.length} temuan ${nextStatus === 'Open' ? 'dibuka kembali' : 'ditutup'} oleh ${actor.role}.`,
+    { kind: nextStatus === 'Open' ? 'reopen' : 'close', count: items.length },
+  ).catch(() => false);
 
   return NextResponse.json({ ok: true, updated: items.length });
 }

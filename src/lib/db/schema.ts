@@ -1,4 +1,4 @@
-import { pgTable, text, integer, jsonb, timestamp, bigint, customType } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, jsonb, timestamp, bigint, customType, serial } from 'drizzle-orm/pg-core';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -49,5 +49,17 @@ export const photos = pgTable('photos', {
   kind: text('kind').notNull().default('photos'),
   mime: text('mime').notNull().default('image/jpeg'),
   data: bytea('data').notNull(),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+});
+
+export const findingEvents = pgTable('finding_events', {
+  id: serial('id').primaryKey(),
+  auditId: text('audit_id').notNull(),
+  auditSrc: text('audit_src').notNull().default('p'),
+  itemN: integer('item_n').notNull(),
+  action: text('action').notNull(),
+  actorRole: text('actor_role').notNull(),
+  actorArea: text('actor_area'),
+  details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
 });

@@ -542,11 +542,13 @@ export function CustomItemsView() {
 }
 
 export function AccessView() {
-  const { access, envManaged, scopePins, areas, catalog, session, setup, toast, refresh, autoClose } = useApp();
+  const { access, envManaged, scopePins, areas, catalog, session, setup, toast, refresh, autoClose, autoCloseNotify } = useApp();
   const [rolePins, setRolePins] = useState<Record<string, string>>({ prod: '', auditor: '', admin: '' });
   const [scopeEdits, setScopeEdits] = useState<Record<string, string>>({});
   const [autoDay, setAutoDay] = useState(autoClose.day);
   const [autoTime, setAutoTime] = useState(autoClose.time);
+  const [autoWebhook, setAutoWebhook] = useState(autoCloseNotify.webhook);
+  const [autoEmails, setAutoEmails] = useState(autoCloseNotify.emails);
   const [busy, setBusy] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
 
@@ -558,7 +560,7 @@ export function AccessView() {
     try {
       await api('/api/config/auto-close', {
         method: 'PUT',
-        body: JSON.stringify({ day: autoDay, time: autoTime }),
+        body: JSON.stringify({ day: autoDay, time: autoTime, webhook: autoWebhook, emails: autoEmails }),
       });
       toast('Jadwal auto-close tersimpan');
       refresh();
@@ -655,6 +657,29 @@ export function AccessView() {
             {scheduleBusy ? 'Menyimpan…' : 'Simpan jadwal'}
           </button>
         </div>
+        <div className="schedule-row" style={{ marginTop: 10 }}>
+          <label className="f" style={{ flex: '1 1 320px' }}>
+            Webhook WhatsApp / gateway (opsional)
+            <input
+              type="url"
+              value={autoWebhook}
+              placeholder="https://gateway.example.com/webhook"
+              onChange={(e) => setAutoWebhook(e.target.value)}
+            />
+          </label>
+          <label className="f" style={{ flex: '1 1 280px' }}>
+            Email notifikasi (pisahkan koma)
+            <input
+              type="text"
+              value={autoEmails}
+              placeholder="spv@example.com, qc@example.com"
+              onChange={(e) => setAutoEmails(e.target.value)}
+            />
+          </label>
+        </div>
+        <p className="muted" style={{ margin: '8px 0 0', fontSize: 12 }}>
+          Webhook menerima POST JSON berisi subject, text, dan message. Email membutuhkan RESEND_API_KEY dan NOTIFY_EMAIL_FROM di environment.
+        </p>
       </section>
       <section className="card pnl">
         {anyEnv && (

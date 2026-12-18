@@ -32,3 +32,18 @@ export function autoCloseMinutes(schedule: AutoCloseSchedule) {
 export function autoCloseDayLabel(day: number) {
   return AUTO_CLOSE_DAYS.find((d) => d.value === day)?.label ?? 'Selasa';
 }
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+export function nextAutoCloseAt(schedule: AutoCloseSchedule, now = Date.now()) {
+  const wib = new Date(now + WIB_OFFSET_MS);
+  const y = wib.getUTCFullYear();
+  const m = wib.getUTCMonth();
+  const d = wib.getUTCDate();
+  const currentDay = wib.getUTCDay() === 0 ? 7 : wib.getUTCDay();
+  const [hh, mm] = schedule.time.split(':').map(Number);
+  const addDays = (schedule.day - currentDay + 7) % 7;
+  let target = Date.UTC(y, m, d + addDays, hh - 7, mm, 0);
+  if (target <= now) target = Date.UTC(y, m, d + addDays + 7, hh - 7, mm, 0);
+  return target;
+}

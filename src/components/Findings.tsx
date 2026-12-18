@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useApp } from './ctx';
 import { IconAlert } from './icons';
+import { DeadlineCountdown } from './DeadlineCountdown';
 import type { Filters } from './useFilters';
 import { MAXPH_ACTION, STATUSES } from '@/lib/constants';
 import { api, compress, download } from '@/lib/client';
@@ -47,6 +48,10 @@ export default function Findings({
   const [confirmPhoto, setConfirmPhoto] = useState<{ x: Row; key: 'photos' | 'donePhotos'; id: string } | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [q, setQ] = useState('');
+  const [evidence, setEvidence] = useState('all');
+  const [bulkPic, setBulkPic] = useState('');
+  const [bulkDue, setBulkDue] = useState('');
   const [bulkConfirm, setBulkConfirm] = useState<{ status: 'Closed' | 'Open'; items: Row[] } | null>(null);
 
   const resolveArea = (id: string) => areas.find((a) => a.id === id)?.name || id;
@@ -82,6 +87,14 @@ export default function Findings({
   if (filters.farea !== 'all') list = list.filter((x) => x.areaId === filters.farea);
   if (filters.from) list = list.filter((x) => x.date >= filters.from);
   if (filters.to) list = list.filter((x) => x.date <= filters.to);
+  const query = q.trim().toLowerCase();
+  if (query) {
+    list = list.filter((x) =>
+      [x.area, x.t, x.f.finding, x.f.rootCause, x.f.pic].some((v) => String(v || '').toLowerCase().includes(query)),
+    );
+  }
+  if (evidence === 'yes') list = list.filter((x) => (x.f.donePhotos || []).length > 0);
+  else if (evidence === 'no') list = list.filter((x) => !(x.f.donePhotos || []).length);
 
   const rowKey = (x: Row) => `${x.src}:${x.aid}:${x.n}`;
   const selectedRows = list.filter((x) => selected.has(rowKey(x)));
@@ -223,6 +236,31 @@ export default function Findings({
     setBusy(false);
   }
 
+  async function applyAssign() {
+    const pic = bulkPic.trim();
+    const due = bulkDue;
+    if (!selectedRows.length || (!pic && !due)) return;
+    setBusy(true);
+    try {
+      await api('/api/findings/assign', {
+        method: 'POST',
+        body: JSON.stringify({
+          items: selectedRows.map((x) => ({ src: x.src, id: x.aid, n: x.n })),
+          ...(pic ? { pic } : {}),
+          ...(due ? { due } : {}),
+        }),
+      });
+      toast(`${selectedRows.length} temuan diperbarui`);
+      setBulkPic('');
+      setBulkDue('');
+      setSelected(new Set());
+      reload();
+    } catch (e) {
+      toast(e instanceof Error && e.message ? e.message : 'Gagal memperbarui PIC/due date.');
+    }
+    setBusy(false);
+  }
+
   return (
     <>
       <div>
@@ -233,6 +271,37 @@ export default function Findings({
           tepat waktu”. Foto bukti bisa dihapus/diganti sebelum Closed; setelah Closed foto tidak bisa diubah. Skor audit
           tidak berubah.
         </p>
+      </div>
+
+      <DeadlineCountdown schedule={autoClose} />
+
+      <div className="finds-search">
+        <label className="f">
+          Cari temuan
+          <input
+            type="search"
+            value={q}
+            placeholder="Temuan, root cause, PIC, area..."
+            onChange={(e) => {
+              setSelected(new Set());
+              setQ(e.target.value);
+            }}
+          />
+        </label>
+        <label className="f">
+          Bukti action plan
+          <select
+            value={evidence}
+            onChange={(e) => {
+              setSelected(new Set());
+              setEvidence(e.target.value);
+            }}
+          >
+            <option value="all">Semua</option>
+            <option value="yes">Sudah ada</option>
+            <option value="no">Belum ada</option>
+          </select>
+        </label>
       </div>
 
       <div className="filters finds-filters">
@@ -307,6 +376,29 @@ export default function Findings({
               {selectedRows.length === list.length && list.length ? 'Batal pilih semua' : 'Pilih semua'}
             </button>
           )}
+          <input
+            type="text"
+            placeholder="PIC"
+            aria-label="PIC untuk temuan terpilih"
+            value={bulkPic}
+            onChange={(e) => setBulkPic(e.target.value)}
+            style={{ maxWidth: 170 }}
+          />
+          <input
+            type="date"
+            aria-label="Due date untuk temuan terpilih"
+            value={bulkDue}
+            onChange={(e) => setBulkDue(e.target.value)}
+            style={{ maxWidth: 160 }}
+          />
+          <button
+            className="btn ghost sm"
+            type="button"
+            disabled={busy || !selectedRows.length || (!bulkPic.trim() && !bulkDue)}
+            onClick={applyAssign}
+          >
+            Terapkan PIC/Due
+          </button>
           <button className="btn sm" type="button" disabled={busy || !selectedRows.length} onClick={() => openBulk('Closed')}>
             Tutup temuan
           </button>

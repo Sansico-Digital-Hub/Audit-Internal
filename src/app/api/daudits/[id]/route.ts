@@ -4,6 +4,9 @@ import { db } from '@/lib/db';
 import { deptAudits, photos } from '@/lib/db/schema';
 import { readSession } from '@/lib/auth';
 import { rootCauseMap } from '@/lib/findings';
+import { actionForChange, changedFields, logFindingEvent } from '@/lib/trail';
+import { sendNotification } from '@/lib/notify';
+import type { Finding } from '@/lib/types';
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const s = await readSession();
@@ -56,7 +59,41 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (set.finds) set.rootCause = rootCauseMap(set.finds);
   if (!Object.keys(set).length) return NextResponse.json({ ok: true, changed: 0 });
 
+  const beforeFinds = (cur.finds as Record<string, Finding> | undefined) || {};
+  const afterFinds = set.finds as Record<string, Finding> | undefined;
+  const changes: { n: number; action: string; details: Record<string, unknown> }[] = [];
+  if (afterFinds) {
+    for (const [n, after] of Object.entries(afterFinds)) {
+      const before = beforeFinds[n];
+      const fields = changedFields(before, after);
+      if (!fields.length) continue;
+      changes.push({
+        n: Number(n),
+        action: actionForChange(fields, before?.status, after?.status),
+        details: { fields, status: after?.status },
+      });
+    }
+  }
+
   await db.update(deptAudits).set(set).where(eq(deptAudits.id, id));
+  for (const change of changes) {
+    await logFindingEvent({
+      auditId: id,
+      auditSrc: 'd',
+      itemN: change.n,
+      action: change.action,
+      actor: { role: s.role, area: s.area },
+      details: change.details,
+    });
+  }
+  const reopened = changes.filter((c) => c.action === 'REOPEN');
+  if (reopened.length) {
+    await sendNotification(
+      'Temuan dibuka kembali',
+      `${reopened.length} temuan pada ${cur.unitName || cur.unit} dibuka kembali oleh ${s.role}.`,
+      { kind: 'reopen', auditId: id, items: reopened.map((c) => c.n) },
+    ).catch(() => false);
+  }
   return NextResponse.json({ ok: true });
 }
 

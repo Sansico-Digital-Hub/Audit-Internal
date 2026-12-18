@@ -237,6 +237,7 @@ label.f {
 }
 input[type="text"],
 input[type="search"],
+input[type="url"],
 input[type="date"],
 input[type="time"],
 input[type="password"],
@@ -750,6 +751,21 @@ svg .std {
   gap: 10px;
   align-items: end;
 }
+.finds-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+.finds-search label.f:first-child {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.finds-search label.f:last-child {
+  flex: 0 1 200px;
+  min-width: 150px;
+}
 .finds-actions {
   display: flex;
   flex-wrap: nowrap;
@@ -771,6 +787,20 @@ svg .std {
 }
 .schedule-row .btn {
   white-space: nowrap;
+}
+.trail {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.trail summary {
+  cursor: pointer;
+}
+.trail ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
 }
 .ph {
   display: grid;
@@ -1224,6 +1254,7 @@ header.top {
 }
 input[type="text"],
 input[type="search"],
+input[type="url"],
 input[type="date"],
 input[type="time"],
 input[type="password"],
@@ -1232,6 +1263,7 @@ textarea {
   border-color: var(--neutral-300);
 }
 input[type="text"]:focus,
+input[type="url"]:focus,
 input[type="date"]:focus,
 input[type="time"]:focus,
 input[type="password"]:focus,
@@ -1899,6 +1931,10 @@ textarea:focus {
   .finds-actions .btn {
     flex: 1 1 0;
     justify-content: center;
+  }
+  .finds-search label.f:first-child,
+  .finds-search label.f:last-child {
+    flex: 1 1 100%;
   }
   .schedule-row label.f {
     flex: 1 1 calc(50% - 5px);
