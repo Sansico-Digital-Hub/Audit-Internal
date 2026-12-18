@@ -61,7 +61,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const beforeFinds = (cur.finds as Record<string, Finding> | undefined) || {};
   const afterFinds = set.finds as Record<string, Finding> | undefined;
-  const changes: { n: number; action: string; details: Record<string, unknown> }[] = [];
+  const changes: { n: number; action: string; details: Record<string, unknown>; after: Finding; before: Finding | undefined }[] = [];
   if (afterFinds) {
     for (const [n, after] of Object.entries(afterFinds)) {
       const before = beforeFinds[n];
@@ -71,7 +71,31 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         n: Number(n),
         action: actionForChange(fields, before?.status, after?.status),
         details: { fields, status: after?.status },
+        after,
+        before,
       });
+    }
+  }
+  const rootChanged = changes.some((c) => Array.isArray(c.details.fields) && (c.details.fields as string[]).includes('rootCause'));
+  if (s.role !== 'prod' && rootChanged) {
+    return NextResponse.json({ error: 'Root cause hanya dapat diisi oleh produksi.' }, { status: 403 });
+  }
+  for (const change of changes) {
+    const nextStatus = change.after.status || 'Open';
+    if (change.before?.status === nextStatus) continue;
+    if (nextStatus === 'Closed' || nextStatus === 'Menunggu Verifikasi') {
+      if (nextStatus === 'Closed' && change.before?.status !== 'Menunggu Verifikasi') {
+        return NextResponse.json({ error: 'Temuan harus diajukan untuk verifikasi sebelum final Closed.' }, { status: 400 });
+      }
+      if (s.role === 'prod' && nextStatus === 'Closed') {
+        return NextResponse.json({ error: 'Final Closed hanya dapat diverifikasi auditor/admin.' }, { status: 403 });
+      }
+      if (!(change.after.rootCause || '').trim()) {
+        return NextResponse.json({ error: 'Root cause wajib diisi sebelum diajukan atau ditutup.' }, { status: 400 });
+      }
+      if (!(change.after.donePhotos || []).length) {
+        return NextResponse.json({ error: 'Bukti action plan wajib ada sebelum diajukan atau ditutup.' }, { status: 400 });
+      }
     }
   }
 
@@ -92,6 +116,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       'Temuan dibuka kembali',
       `${reopened.length} temuan pada ${cur.unitName || cur.unit} dibuka kembali oleh ${s.role}.`,
       { kind: 'reopen', auditId: id, items: reopened.map((c) => c.n) },
+    ).catch(() => false);
+  }
+  const submitted = changes.filter((c) => c.action === 'SUBMIT_VERIFY');
+  if (submitted.length) {
+    await sendNotification(
+      'Temuan menunggu verifikasi',
+      `${submitted.length} temuan pada ${cur.unitName || cur.unit} diajukan untuk verifikasi.`,
+      { kind: 'submit-verify', auditId: id, items: submitted.map((c) => c.n) },
     ).catch(() => false);
   }
   return NextResponse.json({ ok: true });

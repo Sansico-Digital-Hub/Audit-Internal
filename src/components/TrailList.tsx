@@ -26,6 +26,9 @@ const ACTION_LABEL: Record<string, string> = {
   AUTO_CLOSE: 'Ditutup otomatis',
   BULK_CLOSE: 'Ditutup (massal)',
   BULK_REOPEN: 'Dibuka kembali (massal)',
+  BULK_SUBMIT: 'Diajukan verifikasi (massal)',
+  SUBMIT_VERIFY: 'Diajukan verifikasi',
+  VERIFY: 'Diverifikasi',
   ASSIGN: 'PIC / due date diubah',
 };
 const FIELD_LABEL: Record<string, string> = {
@@ -57,7 +60,6 @@ export function TrailList({ src, auditId, itemN }: { src: 'p' | 'd'; auditId: st
     { revalidateOnFocus: false },
   );
   const events = (data?.events || []).filter((e) => e.itemN === itemN);
-  if (!events.length) return null;
 
   const actor = (e: TrailEvent) => {
     if (e.actorRole === 'system') return 'Sistem';
@@ -70,17 +72,23 @@ export function TrailList({ src, auditId, itemN }: { src: 'p' | 'd'; auditId: st
   };
 
   return (
-    <details className="trail">
-      <summary>Jejak perubahan ({events.length})</summary>
-      <ul>
-        {events.map((e) => (
-          <li key={e.id}>
-            <b>{ACTION_LABEL[e.action] || e.action}</b> — {actor(e)}
-            {detailText(e) ? ` · ${detailText(e)}` : ''}
-            <span className="muted"> · {new Date(e.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}</span>
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className="trail">
+      <b>Jejak perubahan</b>
+      {!data ? (
+        <div className="muted">Memuat jejak…</div>
+      ) : events.length ? (
+        <ul>
+          {events.slice(0, 20).map((e) => (
+            <li key={e.id}>
+              <b>{ACTION_LABEL[e.action] || e.action}</b> — {actor(e)}
+              {detailText(e) ? ` · ${detailText(e)}` : ''}
+              <span className="muted"> · {new Date(e.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="muted">Belum ada perubahan tercatat.</div>
+      )}
+    </div>
   );
 }

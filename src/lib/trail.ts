@@ -16,7 +16,12 @@ export function changedFields(before: unknown, after: unknown) {
 
 export function actionForChange(fields: string[], beforeStatus: string | undefined, afterStatus: string | undefined) {
   if (fields.includes('status')) {
-    if (afterStatus === 'Closed') return beforeStatus === 'Closed' ? 'UPDATE' : 'CLOSE';
+    if (afterStatus === 'Closed') {
+      if (beforeStatus === 'Closed') return 'UPDATE';
+      if (beforeStatus === 'Menunggu Verifikasi') return 'VERIFY';
+      return 'CLOSE';
+    }
+    if (afterStatus === 'Menunggu Verifikasi') return 'SUBMIT_VERIFY';
     if (beforeStatus === 'Closed') return 'REOPEN';
     return 'STATUS';
   }

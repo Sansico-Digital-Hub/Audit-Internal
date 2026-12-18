@@ -52,7 +52,8 @@ export default function Findings({
   const [evidence, setEvidence] = useState('all');
   const [bulkPic, setBulkPic] = useState('');
   const [bulkDue, setBulkDue] = useState('');
-  const [bulkConfirm, setBulkConfirm] = useState<{ status: 'Closed' | 'Open'; items: Row[] } | null>(null);
+  const [rootCauseDrafts, setRootCauseDrafts] = useState<Record<string, string>>({});
+  const [bulkConfirm, setBulkConfirm] = useState<{ status: 'Closed' | 'Open' | 'Menunggu Verifikasi'; items: Row[] } | null>(null);
 
   const resolveArea = (id: string) => areas.find((a) => a.id === id)?.name || id;
   const VA = role === 'prod' ? audits.filter((a) => a.areaId === session?.area) : audits;
@@ -82,6 +83,7 @@ export default function Findings({
 
   const t = today();
   if (filters.fstatus === 'open') list = list.filter((x) => (x.f.status || 'Open') !== 'Closed');
+  else if (filters.fstatus === 'verify') list = list.filter((x) => x.f.status === 'Menunggu Verifikasi');
   else if (filters.fstatus === 'overdue') list = list.filter((x) => (x.f.status || 'Open') !== 'Closed' && x.f.due && x.f.due < t);
   else if (filters.fstatus === 'closed') list = list.filter((x) => x.f.status === 'Closed');
   if (filters.farea !== 'all') list = list.filter((x) => x.areaId === filters.farea);
@@ -90,7 +92,9 @@ export default function Findings({
   const query = q.trim().toLowerCase();
   if (query) {
     list = list.filter((x) =>
-      [x.area, x.t, x.f.finding, x.f.rootCause, x.f.pic].some((v) => String(v || '').toLowerCase().includes(query)),
+      [x.area, x.t, x.f.finding, x.f.rootCause, x.f.plan, x.f.pic, x.f.due, x.f.status, x.f.closeNote].some((v) =>
+        String(v || '').toLowerCase().includes(query),
+      ),
     );
   }
   if (evidence === 'yes') list = list.filter((x) => (x.f.donePhotos || []).length > 0);
@@ -192,19 +196,45 @@ export default function Findings({
     });
   }
 
-  function openBulk(status: 'Closed' | 'Open') {
-    const targets = selectedRows.filter((x) =>
-      status === 'Closed' ? (x.f.status || 'Open') !== 'Closed' : (x.f.status || 'Open') === 'Closed',
-    );
+  function openBulk(status: 'Closed' | 'Open' | 'Menunggu Verifikasi') {
+    const targets = selectedRows.filter((x) => {
+      const cur = x.f.status || 'Open';
+      if (status === 'Closed') return cur === 'Menunggu Verifikasi';
+      if (status === 'Open') return cur === 'Closed';
+      return cur !== 'Closed' && cur !== status;
+    });
     if (!targets.length) {
-      toast(status === 'Closed' ? 'Tidak ada temuan terbuka yang dipilih.' : 'Tidak ada temuan Closed yang dipilih.');
+      toast(
+        status === 'Open'
+          ? 'Tidak ada temuan Closed yang dipilih.'
+          : status === 'Closed'
+            ? 'Tidak ada temuan berstatus Menunggu Verifikasi yang dipilih.'
+            : 'Tidak ada temuan yang bisa diajukan untuk verifikasi.',
+      );
       return;
     }
     if (status === 'Open' && role === 'prod') {
       toast('Hanya auditor/admin yang dapat membuka kembali temuan Closed.');
       return;
     }
-    if (status === 'Closed') {
+    if (status === 'Closed' && role === 'prod') {
+      toast('Final Closed hanya dapat diverifikasi auditor/admin.');
+      return;
+    }
+    if (status === 'Closed' || status === 'Menunggu Verifikasi') {
+      const unsaved = targets.filter((x) => {
+        const draft = rootCauseDrafts[rowKey(x)];
+        return draft !== undefined && draft.trim() !== (x.f.rootCause || '').trim();
+      });
+      if (unsaved.length) {
+        toast('Simpan root cause dulu (klik di luar kolom) sebelum melanjutkan.');
+        return;
+      }
+      const missingRoot = targets.filter((x) => !(x.f.rootCause || '').trim()).length;
+      if (missingRoot) {
+        toast(`${missingRoot} temuan belum diisi root cause.`);
+        return;
+      }
       const missing = targets.filter((x) => !(x.f.donePhotos || []).length).length;
       if (missing) {
         toast(`${missing} temuan belum punya bukti action plan.`);
@@ -227,7 +257,13 @@ export default function Findings({
           items: target.items.map((x) => ({ src: x.src, id: x.aid, n: x.n })),
         }),
       });
-      toast(target.status === 'Closed' ? `${target.items.length} temuan ditutup` : `${target.items.length} temuan dibuka kembali`);
+      toast(
+        target.status === 'Closed'
+          ? `${target.items.length} temuan ditutup`
+          : target.status === 'Menunggu Verifikasi'
+            ? `${target.items.length} temuan diajukan untuk verifikasi`
+            : `${target.items.length} temuan dibuka kembali`,
+      );
       setSelected(new Set());
       reload();
     } catch (e) {
@@ -259,6 +295,18 @@ export default function Findings({
       toast(e instanceof Error && e.message ? e.message : 'Gagal memperbarui PIC/due date.');
     }
     setBusy(false);
+  }
+
+  function verifyFinding(x: Row) {
+    if (!(x.f.rootCause || '').trim()) {
+      toast('Root cause belum diisi produksi.');
+      return;
+    }
+    if (!(x.f.donePhotos || []).length) {
+      toast('Bukti action plan belum ada.');
+      return;
+    }
+    patch(x, { status: 'Closed', closedAt: wibDate(), closeNote: '' });
   }
 
   return (
@@ -302,13 +350,16 @@ export default function Findings({
             <option value="no">Belum ada</option>
           </select>
         </label>
+        <span className="muted" style={{ fontSize: 12, alignSelf: 'end', paddingBottom: 10 }}>
+          {list.length} temuan
+        </span>
       </div>
 
       <div className="filters finds-filters">
         <label className="f">
           Status
           <select value={filters.fstatus} onChange={(e) => setFilter({ fstatus: e.target.value })}>
-            {[['open', 'Belum closed'], ['overdue', 'Lewat due date'], ['closed', 'Closed'], ['all', 'Semua']].map(([v, l]) => (
+            {[['open', 'Belum closed'], ['verify', 'Menunggu Verifikasi'], ['overdue', 'Lewat due date'], ['closed', 'Closed'], ['all', 'Semua']].map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
               </option>
@@ -399,9 +450,20 @@ export default function Findings({
           >
             Terapkan PIC/Due
           </button>
-          <button className="btn sm" type="button" disabled={busy || !selectedRows.length} onClick={() => openBulk('Closed')}>
-            Tutup temuan
-          </button>
+          {role === 'prod' ? (
+            <button
+              className="btn sm"
+              type="button"
+              disabled={busy || !selectedRows.length}
+              onClick={() => openBulk('Menunggu Verifikasi')}
+            >
+              Ajukan verifikasi
+            </button>
+          ) : (
+            <button className="btn sm" type="button" disabled={busy || !selectedRows.length} onClick={() => openBulk('Closed')}>
+              Verifikasi &amp; tutup
+            </button>
+          )}
           {role !== 'prod' && (
             <button className="btn sm" type="button" disabled={busy || !selectedRows.length} onClick={() => openBulk('Open')}>
               Buka kembali
@@ -519,20 +581,44 @@ export default function Findings({
               <b>{x.area}</b>
               <span className="mono muted">#{nl(x.n)}</span>
               <span className="muted">{dateLabel(x.date)}</span>
-              <span className={`pill ${st === 'Closed' ? 'good' : od ? 'bad' : st === 'Progress' ? 'warn' : 'na'}`}>{od ? 'Lewat due date' : st}</span>
+              <span className={`pill ${st === 'Closed' ? 'good' : od ? 'bad' : st === 'Progress' || st === 'Menunggu Verifikasi' ? 'warn' : 'na'}`}>{od ? 'Lewat due date' : st}</span>
+              {st === 'Menunggu Verifikasi' && role !== 'prod' && (
+                <button className="btn sm" type="button" disabled={busy} onClick={() => verifyFinding(x)}>
+                  Verifikasi
+                </button>
+              )}
               {x.f.closedAt && st === 'Closed' && <span className="muted" style={{ fontSize: 12 }}>closed {dateLabel(x.f.closedAt)}</span>}
               {x.f.closeNote && st === 'Closed' && <span style={{ fontSize: 12, color: 'var(--bad)' }}>{x.f.closeNote}</span>}
             </div>
             <div className="muted">{x.t}</div>
             <div className="find">{x.f.finding}</div>
-            <label className="f">
-              Root cause
-              <textarea
-                defaultValue={x.f.rootCause || ''}
-                placeholder="Penyebab utama temuan"
-                onBlur={(e) => patch(x, { rootCause: e.target.value })}
-              />
-            </label>
+            {role === 'prod' ? (
+              <label className="f">
+                Root cause
+                <textarea
+                  value={rootCauseDrafts[rowKey(x)] ?? x.f.rootCause ?? ''}
+                  placeholder="Penyebab utama temuan"
+                  onChange={(e) => setRootCauseDrafts((prev) => ({ ...prev, [rowKey(x)]: e.target.value }))}
+                  onBlur={(e) => patch(x, { rootCause: e.target.value })}
+                />
+              </label>
+            ) : (
+              <div style={{ display: 'grid', gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', letterSpacing: '0.03em' }}>Root cause</span>
+                <div
+                  style={{
+                    minHeight: 40,
+                    padding: '9px 10px',
+                    border: '1px solid var(--line)',
+                    borderRadius: 6,
+                    background: 'var(--surface2)',
+                    color: x.f.rootCause ? 'var(--ink)' : 'var(--muted)',
+                  }}
+                >
+                  {x.f.rootCause || 'Belum diisi produksi'}
+                </div>
+              </div>
+            )}
             <div>
               <div className="f" style={{ display: 'block', marginBottom: 6 }}>Foto temuan</div>
               {photoBlock(
@@ -569,16 +655,48 @@ export default function Findings({
                   disabled={role === 'prod' && st === 'Closed'}
                   title={role === 'prod' && st === 'Closed' ? 'Hanya auditor/admin yang dapat membuka kembali temuan Closed.' : undefined}
                   onChange={(e) => {
-                    if (e.target.value === 'Closed' && !(x.f.donePhotos || []).length) {
-                      toast('Unggah foto bukti action plan dulu sebelum Closed.');
-                      reload();
-                      return;
+                    const next = e.target.value;
+                    const key = rowKey(x);
+                    const rootCause = (rootCauseDrafts[key] ?? x.f.rootCause ?? '').trim();
+                    if (next === 'Closed' || next === 'Menunggu Verifikasi') {
+                      if (next === 'Closed' && st !== 'Menunggu Verifikasi') {
+                        toast('Temuan harus diajukan untuk verifikasi terlebih dahulu.');
+                        reload();
+                        return;
+                      }
+                      if (role === 'prod' && next === 'Closed') {
+                        toast('Final Closed hanya dapat diverifikasi auditor/admin.');
+                        reload();
+                        return;
+                      }
+                      if (!rootCause) {
+                        toast('Isi root cause dulu sebelum diajukan atau ditutup.');
+                        reload();
+                        return;
+                      }
+                      if (!(x.f.donePhotos || []).length) {
+                        toast('Unggah foto bukti action plan dulu.');
+                        reload();
+                        return;
+                      }
                     }
-                    patch(x, { status: e.target.value, closedAt: e.target.value === 'Closed' ? wibDate() : '', closeNote: '' });
+                    const patchObj: Record<string, unknown> = {
+                      status: next,
+                      closedAt: next === 'Closed' ? wibDate() : '',
+                      closeNote: '',
+                    };
+                    if (role === 'prod' && rootCause !== (x.f.rootCause || '').trim()) patchObj.rootCause = rootCause;
+                    patch(x, patchObj);
                   }}
                 >
                   {STATUSES.map((s) => (
-                    <option key={s}>{s}</option>
+                    <option
+                      key={s}
+                      value={s}
+                      disabled={(role === 'prod' && s === 'Closed') || (role !== 'prod' && s === 'Closed' && st !== 'Menunggu Verifikasi')}
+                    >
+                      {s}
+                    </option>
                   ))}
                 </select>
                 {role === 'prod' && st === 'Closed' && (
@@ -649,19 +767,29 @@ export default function Findings({
               <IconAlert size={22} />
             </span>
             <h3 id="bulk-status-title">
-              {bulkConfirm.status === 'Closed' ? `Tutup ${bulkConfirm.items.length} temuan?` : `Buka kembali ${bulkConfirm.items.length} temuan?`}
+              {bulkConfirm.status === 'Closed'
+                ? `Verifikasi & tutup ${bulkConfirm.items.length} temuan?`
+                : bulkConfirm.status === 'Menunggu Verifikasi'
+                  ? `Ajukan ${bulkConfirm.items.length} temuan untuk verifikasi?`
+                  : `Buka kembali ${bulkConfirm.items.length} temuan?`}
             </h3>
             <p className="muted">
               {bulkConfirm.status === 'Closed'
                 ? 'Status semua temuan terpilih akan diubah menjadi Closed.'
-                : 'Status semua temuan terpilih akan diubah kembali menjadi Open.'}
+                : bulkConfirm.status === 'Menunggu Verifikasi'
+                  ? 'Status semua temuan terpilih akan diubah menjadi Menunggu Verifikasi.'
+                  : 'Status semua temuan terpilih akan diubah kembali menjadi Open.'}
             </p>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button className="btn ghost" type="button" onClick={() => setBulkConfirm(null)}>
                 Batal
               </button>
               <button className="btn" type="button" disabled={busy} onClick={applyBulk}>
-                {bulkConfirm.status === 'Closed' ? 'Tutup temuan' : 'Buka kembali'}
+                {bulkConfirm.status === 'Closed'
+                  ? 'Verifikasi & tutup'
+                  : bulkConfirm.status === 'Menunggu Verifikasi'
+                    ? 'Ajukan verifikasi'
+                    : 'Buka kembali'}
               </button>
             </div>
           </div>

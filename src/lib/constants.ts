@@ -19,7 +19,7 @@ export const MONTHS = [
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ];
 
-export const STATUSES = ['Open', 'Progress', 'Closed'] as const;
+export const STATUSES = ['Open', 'Progress', 'Menunggu Verifikasi', 'Closed'] as const;
 
 export const ROLE_LABEL: Record<string, string> = {
   prod: 'Produksi / Departemen',

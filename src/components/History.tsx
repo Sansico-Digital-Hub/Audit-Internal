@@ -204,7 +204,7 @@ export default function History({
     if (!form) return;
     const finds = { ...form.finds };
     if (v === 'DM' && !finds[n]) {
-      finds[n] = { finding: '', rootCause: '', plan: '', pic: '', due: '', status: 'Open', photos: [], donePhotos: [] };
+      finds[n] = { finding: '', plan: '', pic: '', due: '', status: 'Open', photos: [], donePhotos: [] };
     }
     setForm({ ...form, ans: { ...form.ans, [n]: v }, finds });
   }
@@ -677,10 +677,6 @@ export default function History({
                               <textarea value={f.finding || ''} onChange={(e) => patchFinding(+n, { finding: e.target.value })} />
                             </label>
                             <label className="f">
-                              Root cause
-                              <textarea value={f.rootCause || ''} onChange={(e) => patchFinding(+n, { rootCause: e.target.value })} />
-                            </label>
-                            <label className="f">
                               Action plan
                               <textarea value={f.plan || ''} onChange={(e) => patchFinding(+n, { plan: e.target.value })} />
                             </label>
@@ -703,7 +699,7 @@ export default function History({
                                   }}
                                 >
                                   {STATUSES.map((s) => (
-                                    <option key={s} value={s}>
+                                    <option key={s} value={s} disabled={s === 'Closed' && status !== 'Menunggu Verifikasi'}>
                                       {s}
                                     </option>
                                   ))}
