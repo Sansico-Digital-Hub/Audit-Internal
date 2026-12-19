@@ -666,6 +666,7 @@ export default function History({
                       .map(([n, f]) => {
                         const it = itemsOf(detail, form.unit).find((i) => i.n === +n);
                         const status = f.status || 'Open';
+                        const hasRootCause = Boolean((f.rootCause || '').trim());
                         return (
                           <div className="find-edit" key={n}>
                             <div className="cl-title">
@@ -699,7 +700,14 @@ export default function History({
                                   }}
                                 >
                                   {STATUSES.map((s) => (
-                                    <option key={s} value={s} disabled={s === 'Closed' && status !== 'Menunggu Verifikasi'}>
+                                    <option
+                                      key={s}
+                                      value={s}
+                                      disabled={
+                                        (s === 'Closed' && (status !== 'Menunggu Verifikasi' || !hasRootCause)) ||
+                                        (s === 'Menunggu Verifikasi' && !hasRootCause)
+                                      }
+                                    >
                                       {s}
                                     </option>
                                   ))}

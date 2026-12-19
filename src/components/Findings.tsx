@@ -101,7 +101,13 @@ export default function Findings({
   else if (evidence === 'no') list = list.filter((x) => !(x.f.donePhotos || []).length);
 
   const rowKey = (x: Row) => `${x.src}:${x.aid}:${x.n}`;
+  const rootCauseValue = (x: Row) => (rootCauseDrafts[rowKey(x)] ?? x.f.rootCause ?? '').trim();
   const selectedRows = list.filter((x) => selected.has(rowKey(x)));
+  const submitMissingRoot = selectedRows.some((x) => {
+    const cur = x.f.status || 'Open';
+    return cur !== 'Closed' && cur !== 'Menunggu Verifikasi' && !rootCauseValue(x);
+  });
+  const verifyMissingRoot = selectedRows.some((x) => x.f.status === 'Menunggu Verifikasi' && !rootCauseValue(x));
   const setFilter = (patch: Partial<Omit<Filters, 'set'>>) => {
     setSelected(new Set());
     filters.set(patch);
@@ -298,7 +304,7 @@ export default function Findings({
   }
 
   function verifyFinding(x: Row) {
-    if (!(x.f.rootCause || '').trim()) {
+    if (!rootCauseValue(x)) {
       toast('Root cause belum diisi produksi.');
       return;
     }
@@ -454,13 +460,20 @@ export default function Findings({
             <button
               className="btn sm"
               type="button"
-              disabled={busy || !selectedRows.length}
+              disabled={busy || !selectedRows.length || submitMissingRoot}
+              title={submitMissingRoot ? 'Isi root cause semua temuan terpilih dulu.' : undefined}
               onClick={() => openBulk('Menunggu Verifikasi')}
             >
               Ajukan verifikasi
             </button>
           ) : (
-            <button className="btn sm" type="button" disabled={busy || !selectedRows.length} onClick={() => openBulk('Closed')}>
+            <button
+              className="btn sm"
+              type="button"
+              disabled={busy || !selectedRows.length || verifyMissingRoot}
+              title={verifyMissingRoot ? 'Root cause temuan terpilih belum diisi produksi.' : undefined}
+              onClick={() => openBulk('Closed')}
+            >
               Verifikasi &amp; tutup
             </button>
           )}
@@ -482,6 +495,7 @@ export default function Findings({
       {list.map((x) => {
         const st = x.f.status || 'Open';
         const od = st !== 'Closed' && x.f.due && x.f.due < t;
+        const rcValue = rootCauseValue(x);
         const canAddFindingPhoto = role !== 'prod' && st !== 'Closed';
         const canAddDonePhoto = st !== 'Closed';
         const photoBlock = (
@@ -594,17 +608,25 @@ export default function Findings({
             <div className="find">{x.f.finding}</div>
             {role === 'prod' ? (
               <label className="f">
-                Root cause
+                Root cause <span style={{ color: 'var(--bad)' }}>*</span>
                 <textarea
                   value={rootCauseDrafts[rowKey(x)] ?? x.f.rootCause ?? ''}
-                  placeholder="Penyebab utama temuan"
+                  placeholder="Penyebab utama temuan (wajib sebelum diajukan)"
+                  aria-required="true"
                   onChange={(e) => setRootCauseDrafts((prev) => ({ ...prev, [rowKey(x)]: e.target.value }))}
                   onBlur={(e) => patch(x, { rootCause: e.target.value })}
                 />
+                {!rcValue && (
+                  <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--bad)' }}>
+                    Root cause wajib diisi sebelum ajukan verifikasi atau ditutup.
+                  </span>
+                )}
               </label>
             ) : (
               <div style={{ display: 'grid', gap: 4 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', letterSpacing: '0.03em' }}>Root cause</span>
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', letterSpacing: '0.03em' }}>
+                  Root cause <span style={{ color: 'var(--bad)' }}>*</span>
+                </span>
                 <div
                   style={{
                     minHeight: 40,
@@ -612,7 +634,7 @@ export default function Findings({
                     border: '1px solid var(--line)',
                     borderRadius: 6,
                     background: 'var(--surface2)',
-                    color: x.f.rootCause ? 'var(--ink)' : 'var(--muted)',
+                    color: x.f.rootCause ? 'var(--ink)' : 'var(--bad)',
                   }}
                 >
                   {x.f.rootCause || 'Belum diisi produksi'}
@@ -656,8 +678,7 @@ export default function Findings({
                   title={role === 'prod' && st === 'Closed' ? 'Hanya auditor/admin yang dapat membuka kembali temuan Closed.' : undefined}
                   onChange={(e) => {
                     const next = e.target.value;
-                    const key = rowKey(x);
-                    const rootCause = (rootCauseDrafts[key] ?? x.f.rootCause ?? '').trim();
+                    const rootCause = rootCauseValue(x);
                     if (next === 'Closed' || next === 'Menunggu Verifikasi') {
                       if (next === 'Closed' && st !== 'Menunggu Verifikasi') {
                         toast('Temuan harus diajukan untuk verifikasi terlebih dahulu.');
@@ -693,7 +714,11 @@ export default function Findings({
                     <option
                       key={s}
                       value={s}
-                      disabled={(role === 'prod' && s === 'Closed') || (role !== 'prod' && s === 'Closed' && st !== 'Menunggu Verifikasi')}
+                      disabled={
+                        (role === 'prod' && s === 'Closed') ||
+                        (role !== 'prod' && s === 'Closed' && st !== 'Menunggu Verifikasi') ||
+                        (!rcValue && (s === 'Menunggu Verifikasi' || s === 'Closed'))
+                      }
                     >
                       {s}
                     </option>
