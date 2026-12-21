@@ -71,6 +71,7 @@ export function compress(file: File): Promise<string> {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
+    const stamp = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' WIB';
     img.onload = () => {
       let max = 1280;
       let out = '';
@@ -79,7 +80,24 @@ export function compress(file: File): Promise<string> {
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * r);
         c.height = Math.round(img.height * r);
-        c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+        const ctx = c.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          rej(new Error('bad image'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const fs = Math.max(14, Math.round(c.width / 42));
+        const pad = Math.round(fs * 0.55);
+        ctx.font = `600 ${fs}px sans-serif`;
+        const tw = ctx.measureText(stamp).width;
+        const x = Math.max(0, c.width - tw - pad * 2);
+        const y = Math.max(0, c.height - fs - pad * 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+        ctx.fillRect(x, y, tw + pad * 2, fs + pad * 2);
+        ctx.fillStyle = '#fff';
+        ctx.textBaseline = 'top';
+        ctx.fillText(stamp, x + pad, y + pad);
         for (const q of [0.72, 0.55, 0.4]) {
           out = c.toDataURL('image/jpeg', q);
           if (out.length < 230000) {

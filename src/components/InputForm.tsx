@@ -6,9 +6,16 @@ import { useRouter } from 'next/navigation';
 import { useApp } from './ctx';
 import { IconChevron } from './icons';
 import { MAXPH } from '@/lib/constants';
-import { api, compress, clearDraft, DKEY, DKEYD, loadDraft, newDForm, newForm, now, saveDraft, type Draft } from '@/lib/client';
+import { compress, clearDraft, DKEY, DKEYD, loadDraft, newDForm, newForm, now, saveDraft, type Draft } from '@/lib/client';
+import { enqueueAudit, flushAuditQueue, listQueued } from '@/lib/offline-queue';
 import { calc, nl, unitSecs } from '@/lib/scoring';
 import type { Answer, Item, Section, Unit } from '@/lib/types';
+
+function newQueueId() {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `q-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 export default function InputForm({ mode }: { mode: 'p' | 'd' }) {
   const { catalog, areas, toast, refresh } = useApp();
@@ -18,7 +25,19 @@ export default function InputForm({ mode }: { mode: 'p' | 'd' }) {
   const [bad, setBad] = useState<Record<number, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [dragN, setDragN] = useState<number | null>(null);
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
 
   // Beri ruang bawah pada konten setinggi sticky bar agar item terakhir tak tertutup (mobile).
   useEffect(() => {
@@ -119,20 +138,6 @@ export default function InputForm({ mode }: { mode: 'p' | 'd' }) {
 
     setBusy(true);
     try {
-      const totalPhotos = Object.keys(finds).reduce((s, n) => s + (form.photos[+n] || []).length, 0);
-      let done = 0;
-      for (const n of Object.keys(finds)) {
-        for (const data of form.photos[+n] || []) {
-          done++;
-          toast(`Mengunggah foto ${done}/${totalPhotos}…`);
-          const r = await api<{ id: string }>('/api/photos', {
-            method: 'POST',
-            body: JSON.stringify({ auditId: id, auditSrc: src, n: +n, kind: 'photos', data }),
-          });
-          finds[n].photos.push(r.id);
-        }
-      }
-
       let body: Record<string, unknown>;
       if (isD) {
         body = {
@@ -170,16 +175,24 @@ export default function InputForm({ mode }: { mode: 'p' | 'd' }) {
           createdAt: now(),
         };
       }
-      await api(isD ? '/api/daudits' : '/api/audits', { method: 'POST', body: JSON.stringify(body) });
+      const photos = Object.keys(finds).flatMap((n) => (form.photos[+n] || []).map((data) => ({ n: +n, data })));
+      const queueId = newQueueId();
+      await enqueueAudit({ id: queueId, src, body, photos, uploaded: photos.map(() => ''), createdAt: now() });
+      await flushAuditQueue(toast);
+      const pending = (await listQueued()).some((item) => item.id === queueId);
 
       clearDraft(key);
       const keep = { auditor: form.auditor, auditee: form.auditee };
       if (isD) setDform({ ...newDForm(), ...keep, unitId: unit!.id });
       else setPform({ ...newForm(), ...keep });
       setBad({});
-      toast(`Tersimpan: ${isD ? unit!.name : areas.find((a) => a.id === form.areaId)?.name} · skor ${cc.total!.toFixed(1)}`);
-      refresh();
-      router.push(isD ? '/departemen' : '/dashboard');
+      if (pending) {
+        toast('Tersimpan offline. Data akan dikirim otomatis saat online.');
+      } else {
+        toast(`Tersimpan: ${isD ? unit!.name : areas.find((a) => a.id === form.areaId)?.name} · skor ${cc.total!.toFixed(1)}`);
+        refresh();
+        router.push(isD ? '/departemen' : '/dashboard');
+      }
     } catch {
       toast('Gagal menyimpan (cek koneksi). Coba lagi.');
     }
@@ -194,6 +207,11 @@ export default function InputForm({ mode }: { mode: 'p' | 'd' }) {
           {isD ? 'Pilih unit' : 'Pilih area'}, isi {items.length} poin. Poin DM wajib diisi keterangan temuan dan foto. Action plan diisi oleh {isD ? 'unit terkait' : 'produksi'}.
         </p>
       </div>
+      {!online && (
+        <div className="banner" style={{ marginBottom: 12 }}>
+          Anda sedang offline. Data akan disimpan di antrean lokal dan dikirim otomatis saat koneksi kembali.
+        </div>
+      )}
       <section className="card">
         <div className="meta">
           <label className="f">

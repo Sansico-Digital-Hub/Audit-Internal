@@ -30,6 +30,7 @@ export function closeLateFinds(finds: unknown, date: string): Record<string, Fin
       ...f,
       status: 'Closed',
       closedAt: date,
+      closeType: 'auto',
       closeNote: noPlan && noEvidence ? LATE_NOTE : undefined,
     };
     changed = true;

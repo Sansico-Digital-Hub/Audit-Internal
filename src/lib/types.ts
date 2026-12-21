@@ -48,6 +48,7 @@ export interface Finding {
   donePhotos?: string[];
   closedAt?: string;
   closeNote?: string;
+  closeType?: 'auto' | 'verified';
 }
 
 export interface ScoreSection {

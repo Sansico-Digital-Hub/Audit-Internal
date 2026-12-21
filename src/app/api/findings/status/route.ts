@@ -58,6 +58,7 @@ export async function POST(req: Request) {
         ...f,
         status: nextStatus,
         closedAt: nextStatus === 'Closed' ? today : '',
+        closeType: nextStatus === 'Closed' ? 'verified' : undefined,
         closeNote: undefined,
       };
     }

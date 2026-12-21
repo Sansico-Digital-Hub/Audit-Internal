@@ -854,6 +854,13 @@ export default function History({
                               {f.pic && <>PIC: {f.pic} · </>}
                               {f.due && <>Due: {dateLabel(f.due)} · </>}
                               Status: {f.status || 'Open'}
+                              {f.status === 'Closed'
+                                ? f.closeType === 'auto'
+                                  ? ' (otomatis)'
+                                  : f.closeType === 'verified'
+                                    ? ' (terverifikasi)'
+                                    : ''
+                                : ''}
                               {f.closedAt ? ` · closed ${dateLabel(f.closedAt)}` : ''}
                             </div>
                             {f.closeNote && <div style={{ color: 'var(--bad)' }}>{f.closeNote}</div>}

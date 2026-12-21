@@ -407,7 +407,7 @@ export default function Findings({
               className="btn ghost"
               type="button"
               onClick={() => {
-                const rows: FindingExportRow[] = list.map((x) => ({ date: x.date, area: x.area, n: x.n, t: x.t, finding: x.f.finding, rootCause: x.f.rootCause, plan: x.f.plan, pic: x.f.pic, due: x.f.due, status: x.f.status, photos: x.f.photos, donePhotos: x.f.donePhotos, closedAt: x.f.closedAt, closeNote: x.f.closeNote }));
+                const rows: FindingExportRow[] = list.map((x) => ({ date: x.date, area: x.area, n: x.n, t: x.t, finding: x.f.finding, rootCause: x.f.rootCause, plan: x.f.plan, pic: x.f.pic, due: x.f.due, status: x.f.status, photos: x.f.photos, donePhotos: x.f.donePhotos, closedAt: x.f.closedAt, closeNote: x.f.closeNote, closeType: x.f.closeType }));
                 download('temuan-audit-internal.csv', csvFinds(rows));
               }}
             >
@@ -496,6 +496,14 @@ export default function Findings({
         const st = x.f.status || 'Open';
         const od = st !== 'Closed' && x.f.due && x.f.due < t;
         const rcValue = rootCauseValue(x);
+        const closedLabel =
+          st === 'Closed'
+            ? x.f.closeType === 'auto'
+              ? 'Closed otomatis'
+              : x.f.closeType === 'verified'
+                ? 'Closed terverifikasi'
+                : 'Closed'
+            : st;
         const canAddFindingPhoto = role !== 'prod' && st !== 'Closed';
         const canAddDonePhoto = st !== 'Closed';
         const photoBlock = (
@@ -595,7 +603,7 @@ export default function Findings({
               <b>{x.area}</b>
               <span className="mono muted">#{nl(x.n)}</span>
               <span className="muted">{dateLabel(x.date)}</span>
-              <span className={`pill ${st === 'Closed' ? 'good' : od ? 'bad' : st === 'Progress' || st === 'Menunggu Verifikasi' ? 'warn' : 'na'}`}>{od ? 'Lewat due date' : st}</span>
+              <span className={`pill ${st === 'Closed' ? 'good' : od ? 'bad' : st === 'Progress' || st === 'Menunggu Verifikasi' ? 'warn' : 'na'}`}>{od ? 'Lewat due date' : closedLabel}</span>
               {st === 'Menunggu Verifikasi' && role !== 'prod' && (
                 <button className="btn sm" type="button" disabled={busy} onClick={() => verifyFinding(x)}>
                   Verifikasi

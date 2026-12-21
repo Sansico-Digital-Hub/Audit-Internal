@@ -51,11 +51,12 @@ export interface FindingExportRow {
   donePhotos?: string[];
   closedAt?: string;
   closeNote?: string;
+  closeType?: string;
 }
 
 export function csvFinds(rowsIn: FindingExportRow[]) {
   const rows: (string | number)[][] = [
-    ['Tanggal', 'Area', 'No', 'Poin audit', 'Temuan', 'Root cause', 'Action plan', 'PIC', 'Due date', 'Status', 'Jumlah foto temuan', 'Jumlah bukti action plan', 'Tanggal closed', 'Keterangan close'],
+    ['Tanggal', 'Area', 'No', 'Poin audit', 'Temuan', 'Root cause', 'Action plan', 'PIC', 'Due date', 'Status', 'Jumlah foto temuan', 'Jumlah bukti action plan', 'Tanggal closed', 'Keterangan close', 'Jenis close'],
   ];
   rowsIn.forEach((x) =>
     rows.push([
@@ -73,6 +74,7 @@ export function csvFinds(rowsIn: FindingExportRow[]) {
       (x.donePhotos || []).length,
       x.closedAt || '',
       x.closeNote || '',
+      x.closeType === 'auto' ? 'Closed otomatis' : x.closeType === 'verified' ? 'Closed terverifikasi' : '',
     ]),
   );
   return csvEscape(rows);

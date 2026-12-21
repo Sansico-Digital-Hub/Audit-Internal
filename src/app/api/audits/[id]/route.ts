@@ -82,6 +82,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   for (const change of changes) {
     const nextStatus = change.after.status || 'Open';
     if (change.before?.status === nextStatus) continue;
+    if (nextStatus === 'Closed') {
+      if (change.before?.status === 'Menunggu Verifikasi') change.after.closeType = 'verified';
+    } else {
+      change.after.closeType = undefined;
+    }
     if (nextStatus === 'Closed' || nextStatus === 'Menunggu Verifikasi') {
       if (nextStatus === 'Closed' && change.before?.status !== 'Menunggu Verifikasi') {
         return NextResponse.json({ error: 'Temuan harus diajukan untuk verifikasi sebelum final Closed.' }, { status: 400 });

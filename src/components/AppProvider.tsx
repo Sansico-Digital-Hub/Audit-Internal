@@ -7,6 +7,7 @@ import useSWR from 'swr';
 import { AppCtx, type Session } from './ctx';
 import { buildCatalog } from '@/lib/catalog';
 import { api, now } from '@/lib/client';
+import { flushAuditQueue } from '@/lib/offline-queue';
 import { openCounts } from '@/lib/derive';
 import { DEFAULT_AUTO_CLOSE, normalizeAutoClose, type AutoCloseSchedule } from '@/lib/auto-close-schedule';
 import { normalizeNotifySettings, type NotifySettings } from '@/lib/notify-settings';
@@ -83,6 +84,24 @@ export default function AppProvider({ initialSession, children }: { initialSessi
   useEffect(() => {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const sync = async () => {
+      const result = await flushAuditQueue();
+      if (!alive || !result.synced) return;
+      await Promise.all([mutateAudits(), mutateD()]);
+      setToastMsg({ m: `${result.synced} data offline berhasil disinkronkan`, k: now() });
+    };
+    void sync();
+    const timer = setInterval(() => void sync(), 60000);
+    window.addEventListener('online', sync);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener('online', sync);
+    };
+  }, [mutateAudits, mutateD]);
 
   useEffect(() => {
     if (!toastMsg) return;
