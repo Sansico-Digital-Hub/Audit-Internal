@@ -27,7 +27,7 @@ export function DeadlineCountdown({ schedule }: { schedule: AutoCloseSchedule })
   const target = nextAutoCloseAt(schedule, now);
   return (
     <div className="banner" style={{ marginTop: 10, marginBottom: 12 }}>
-      Auto-close berikutnya: <b>{autoCloseDayLabel(schedule.day)} {schedule.time} WIB</b> · sisa{' '}
+      Auto-close temuan berikutnya: <b>{autoCloseDayLabel(schedule.day)} {schedule.time} WIB</b> · sisa{' '}
       <b>{remainingText(target - now)}</b>
     </div>
   );

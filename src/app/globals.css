@@ -747,9 +747,16 @@ svg .std {
 }
 .filters.finds-filters {
   display: grid;
-  grid-template-columns: minmax(120px, 0.9fr) minmax(150px, 1.2fr) minmax(130px, 1fr) minmax(130px, 1fr) auto;
-  gap: 10px;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: end;
+}
+.filters.finds-filters label.f {
+  min-width: 0;
+}
+.filters.finds-filters select,
+.filters.finds-filters input {
+  min-width: 0;
 }
 .finds-search {
   display: flex;
