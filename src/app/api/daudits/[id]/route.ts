@@ -5,7 +5,6 @@ import { deptAudits, photos } from '@/lib/db/schema';
 import { readSession } from '@/lib/auth';
 import { rootCauseMap } from '@/lib/findings';
 import { actionForChange, changedFields, logFindingEvent } from '@/lib/trail';
-import { sendNotification } from '@/lib/notify';
 import type { Finding } from '@/lib/types';
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -114,22 +113,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       actor: { role: s.role, area: s.area },
       details: change.details,
     });
-  }
-  const reopened = changes.filter((c) => c.action === 'REOPEN');
-  if (reopened.length) {
-    await sendNotification(
-      'Temuan dibuka kembali',
-      `${reopened.length} temuan pada ${cur.unitName || cur.unit} dibuka kembali oleh ${s.role}.`,
-      { kind: 'reopen', auditId: id, items: reopened.map((c) => c.n) },
-    ).catch(() => false);
-  }
-  const submitted = changes.filter((c) => c.action === 'SUBMIT_VERIFY');
-  if (submitted.length) {
-    await sendNotification(
-      'Temuan menunggu verifikasi',
-      `${submitted.length} temuan pada ${cur.unitName || cur.unit} diajukan untuk verifikasi.`,
-      { kind: 'submit-verify', auditId: id, items: submitted.map((c) => c.n) },
-    ).catch(() => false);
   }
   return NextResponse.json({ ok: true });
 }

@@ -3,7 +3,6 @@
 import { createContext, useContext } from 'react';
 import type { Catalog } from '@/lib/catalog';
 import type { AutoCloseSchedule } from '@/lib/auto-close-schedule';
-import type { NotifySettings } from '@/lib/notify-settings';
 import type { Audit, CustomItem, DeptAudit, Role } from '@/lib/types';
 
 export interface Session {
@@ -21,7 +20,6 @@ export interface AppCtxType {
   scopePins: Record<string, boolean>;
   setup: boolean;
   autoClose: AutoCloseSchedule;
-  autoCloseNotify: NotifySettings;
   audits: Audit[];
   daudits: DeptAudit[];
   loading: boolean;

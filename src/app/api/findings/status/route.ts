@@ -6,7 +6,6 @@ import { readSession } from '@/lib/auth';
 import { wibDate } from '@/lib/wib';
 import { MAX_BULK_ITEMS, uniqueBulkItems, type BulkItem } from '@/lib/bulk-items';
 import { logFindingEvent } from '@/lib/trail';
-import { sendNotification } from '@/lib/notify';
 import type { Finding } from '@/lib/types';
 
 type Item = BulkItem;
@@ -113,23 +112,6 @@ export async function POST(req: Request) {
       details: { status: nextStatus, count: items.length },
     });
   }
-
-  const subject =
-    nextStatus === 'Open'
-      ? 'Temuan dibuka kembali'
-      : nextStatus === 'Menunggu Verifikasi'
-        ? 'Temuan menunggu verifikasi'
-        : 'Temuan ditutup';
-  const message =
-    nextStatus === 'Open'
-      ? `${items.length} temuan dibuka kembali oleh ${actor.role}.`
-      : nextStatus === 'Menunggu Verifikasi'
-        ? `${items.length} temuan diajukan untuk verifikasi oleh ${actor.role}.`
-        : `${items.length} temuan ditutup oleh ${actor.role}.`;
-  await sendNotification(subject, message, {
-    kind: nextStatus === 'Open' ? 'reopen' : nextStatus === 'Menunggu Verifikasi' ? 'submit-verify' : 'close',
-    count: items.length,
-  }).catch(() => false);
 
   return NextResponse.json({ ok: true, updated: items.length });
 }
