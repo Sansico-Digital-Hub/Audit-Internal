@@ -291,8 +291,8 @@ export function CustomItemsView() {
         <h2>Poin Checklist Tambahan</h2>
         <p className="muted" style={{ margin: '4px 0 0' }}>
           Tambah poin audit sendiri ke area produksi atau unit departemen. Poin baru muncul di form audit berikutnya, ditandai
-          &quot;Tambahan&quot; dengan nomor T1, T2, dan seterusnya. Bobot tiap seksi tetap; bobot poin mengatur pengaruh relatif
-          antarpoin dalam seksi yang sama. Kosongkan bobot untuk memakai pembagian otomatis.
+          &quot;Tambahan&quot; dengan nomor T1, T2, dan seterusnya. Bobot poin menentukan kontribusi tiap poin; bobot seksi
+          mengikuti jumlah bobot poin di seksi tersebut. Kosongkan bobot untuk memakai pembagian otomatis.
         </p>
       </div>
       <section className="card pnl">

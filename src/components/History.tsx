@@ -9,7 +9,7 @@ import { api, compress } from '@/lib/client';
 import { MAXPH, MAXPH_ACTION, PRODUCT_SECTIONS, STATUSES } from '@/lib/constants';
 import { cls, dateLabel, fmt } from '@/lib/format';
 import { wibDate } from '@/lib/wib';
-import { calc, cmp, inSec, nl, unitById, unitSecs, withCalc } from '@/lib/scoring';
+import { calc, cmp, inSec, nl, unitById, unitSecs, weightsFor, withCalc } from '@/lib/scoring';
 import type { Answer, Audit, DeptAudit, Finding } from '@/lib/types';
 
 const hasAns = (a: Audit | DeptAudit) => !!a.ans && Object.keys(a.ans).length > 0;
@@ -101,13 +101,7 @@ export default function History({
   const secsOf = (a: Audit | DeptAudit, unit: string) =>
     isDept(a) ? unitSecs(unitById(unit) || unitById(a.unit) || catalog.units[0]) : PRODUCT_SECTIONS;
   const itemsOf = (a: Audit | DeptAudit, unit: string) => (isDept(a) ? unitById(unit)?.items || [] : catalog.items);
-  const weightsOf = (a: Audit | DeptAudit, unit: string) => {
-    const weights: Record<string, number> = {};
-    itemsOf(a, unit).forEach((i) => {
-      if (i.w != null) weights[i.n] = i.w;
-    });
-    return weights;
-  };
+  const weightsOf = (a: Audit | DeptAudit, unit: string) => weightsFor(secsOf(a, unit), itemsOf(a, unit));
   const previewTotal =
     detail && form
       ? form.manual
@@ -122,9 +116,10 @@ export default function History({
       : null;
   const filtered = !!(from || to || farea !== 'all');
 
-  function autoScoreValues() {
+  function autoScoreValues(useCurrent: boolean) {
     if (!detail || !form) return null;
-    const cc = calc(form.ans, secsOf(detail, form.unit), weightsOf(detail, form.unit));
+    const weights = useCurrent ? weightsOf(detail, form.unit) : detail.score?.weights || {};
+    const cc = calc(form.ans, secsOf(detail, form.unit), weights);
     const sec: Record<string, string> = {};
     PRODUCT_SECTIONS.forEach((s, i) => {
       const p = cc.secs[i]?.pts;
@@ -340,7 +335,7 @@ export default function History({
               <ScoreField
                 key={i}
                 name={c.name}
-                weight={c.w}
+                weight={detail.c.secs[i]?.w ?? c.w}
                 value={form.cats[i] || ''}
                 onChange={(v) => {
                   const cats = [...form.cats];
@@ -349,11 +344,11 @@ export default function History({
                 }}
               />
             ))
-          : PRODUCT_SECTIONS.map((s) => (
+          : PRODUCT_SECTIONS.map((s, i) => (
               <ScoreField
                 key={s.k}
                 name={s.name}
-                weight={s.w}
+                weight={detail.c.secs[i]?.w ?? s.w}
                 value={form.sec[s.k] || ''}
                 onChange={(v) => setForm({ ...form, sec: { ...form.sec, [s.k]: v } })}
               />
@@ -383,6 +378,10 @@ export default function History({
         }
       }
       const weights = weightsOf(detail, form.unit);
+      const auto =
+        hasAns(detail) && !form.manual
+          ? calc(form.ans, secsOf(detail, form.unit), form.recalc ? weights : detail.score?.weights || {})
+          : null;
       const fields: Record<string, unknown> = {
         date: form.date,
         auditor: form.auditor.trim(),
@@ -397,19 +396,18 @@ export default function History({
         if (hasAns(detail)) {
           fields.ans = form.ans;
           const score: Record<string, unknown> = { ...(detail.score || {}) };
-          if (form.manual || form.recalc || detail.score?.manual) {
-            score.manual = form.manual;
-            score.weights = weights;
-            score.dm = detail.c.dm;
-            if (form.manual) {
-              score.total = num(form.total);
-              score.cats = form.cats.map(num);
-            } else {
-              delete score.total;
-              delete score.cats;
-            }
-            fields.score = score;
+          score.dm = Object.values(form.ans).filter((v) => v === 'DM').length;
+          if (form.recalc) score.weights = weights;
+          if (form.manual) {
+            score.manual = true;
+            score.total = num(form.total);
+            score.cats = form.cats.map(num);
+          } else {
+            delete score.manual;
+            score.total = auto!.total != null ? +auto!.total.toFixed(2) : null;
+            score.cats = auto!.secs.map((s) => (s.pts != null ? +s.pts.toFixed(2) : null));
           }
+          fields.score = score;
         } else {
           fields.score = { total: num(form.total), dm: detail.c.dm, cats: form.cats.map(num) };
         }
@@ -419,19 +417,21 @@ export default function History({
         if (hasAns(detail)) {
           fields.ans = form.ans;
           const score: Record<string, unknown> = { ...(detail.score || {}) };
-          if (form.manual || form.recalc || detail.score?.manual) {
-            score.manual = form.manual;
-            score.weights = weights;
-            score.dm = detail.c.dm;
-            if (form.manual) {
-              score.total = num(form.total);
-              PRODUCT_SECTIONS.forEach((s) => (score[s.k] = num(form.sec[s.k])));
-            } else {
-              delete score.total;
-              PRODUCT_SECTIONS.forEach((s) => delete score[s.k]);
-            }
-            fields.score = score;
+          score.dm = Object.values(form.ans).filter((v) => v === 'DM').length;
+          if (form.recalc) score.weights = weights;
+          if (form.manual) {
+            score.manual = true;
+            score.total = num(form.total);
+            PRODUCT_SECTIONS.forEach((s) => (score[s.k] = num(form.sec[s.k])));
+          } else {
+            delete score.manual;
+            score.total = auto!.total != null ? +auto!.total.toFixed(2) : null;
+            PRODUCT_SECTIONS.forEach((s, i) => {
+              const p = auto!.secs[i]?.pts;
+              score[s.k] = p != null ? +p.toFixed(2) : null;
+            });
           }
+          fields.score = score;
         } else {
           const score: Record<string, number | null> = { total: num(form.total), dm: detail.c.dm };
           PRODUCT_SECTIONS.forEach((s) => (score[s.k] = num(form.sec[s.k])));
@@ -764,7 +764,7 @@ export default function History({
                               type="checkbox"
                               checked={form.manual}
                               onChange={(e) => {
-                                const auto = autoScoreValues();
+                                const auto = autoScoreValues(form.recalc || !e.target.checked);
                                 setForm({
                                   ...form,
                                   manual: e.target.checked,
@@ -782,7 +782,7 @@ export default function History({
                             className="btn ghost sm"
                             type="button"
                             onClick={() => {
-                              const auto = autoScoreValues();
+                              const auto = autoScoreValues(true);
                               setForm({ ...form, manual: false, recalc: true, ...(auto || {}) });
                             }}
                           >

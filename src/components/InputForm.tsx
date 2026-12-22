@@ -8,7 +8,7 @@ import { IconChevron } from './icons';
 import { MAXPH } from '@/lib/constants';
 import { compress, clearDraft, DKEY, DKEYD, loadDraft, newDForm, newForm, now, saveDraft, type Draft } from '@/lib/client';
 import { enqueueAudit, flushAuditQueue, listQueued } from '@/lib/offline-queue';
-import { calc, nl, unitSecs } from '@/lib/scoring';
+import { calc, nl, unitSecs, weightsFor } from '@/lib/scoring';
 import type { Answer, Item, Section, Unit } from '@/lib/types';
 
 function newQueueId() {
@@ -62,10 +62,7 @@ export default function InputForm({ mode }: { mode: 'p' | 'd' }) {
   const sections: Section[] = isD ? unitSecs(unit) : catalog.sections;
   const allItems: Item[] = isD ? unit.items : catalog.items;
   const items = allItems.filter((i) => !i.off);
-  const weights: Record<string, number> = {};
-  items.forEach((i) => {
-    if (i.w != null) weights[i.n] = i.w;
-  });
+  const weights = weightsFor(sections, items);
   // Default setiap poin = M (hijau) sampai user mengubahnya.
   const ans: Record<string, Answer> = {};
   items.forEach((i) => (ans[i.n] = 'M'));
@@ -272,13 +269,13 @@ export default function InputForm({ mode }: { mode: 'p' | 'd' }) {
             <div>
               <div className="pol">{s.pol}</div>
               <h3>
-                {s.name} <span className="muted" style={{ fontWeight: 400 }}>· bobot {+s.w.toFixed(1)}</span>
+                {s.name} <span className="muted" style={{ fontWeight: 400 }}>· bobot {+c.secs[si].w.toFixed(1)}</span>
               </h3>
             </div>
             <div className="sc">
               {c.secs[si].pts == null
                 ? 'belum dinilai'
-                : `${c.secs[si].m} M · ${c.secs[si].d} DM${c.secs[si].na ? ` · ${c.secs[si].na} N/A` : ''} → ${c.secs[si].pts!.toFixed(1)} / ${+s.w.toFixed(1)}`}
+                : `${c.secs[si].m} M · ${c.secs[si].d} DM${c.secs[si].na ? ` · ${c.secs[si].na} N/A` : ''} → ${c.secs[si].pts!.toFixed(1)} / ${+c.secs[si].w.toFixed(1)}`}
             </div>
           </div>
           {items.filter((i) => inSec(i, s)).map((i) => {
@@ -382,7 +379,7 @@ export default function InputForm({ mode }: { mode: 'p' | 'd' }) {
             <div className="parts">
               {c.secs.map((s, i) => (
                 <span key={i}>
-                  {sections[i].name} <b>{s.pts == null ? '–' : s.pts.toFixed(1)}</b>/{+sections[i].w.toFixed(1)}
+                  {sections[i].name} <b>{s.pts == null ? '–' : s.pts.toFixed(1)}</b>/{+s.w.toFixed(1)}
                 </span>
               ))}
             </div>
