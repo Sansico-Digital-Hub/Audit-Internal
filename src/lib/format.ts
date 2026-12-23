@@ -52,19 +52,3 @@ export function wrapName(s: string, max: number) {
 }
 
 export const periodLabel = (from: string, to: string, rangeLabel: string) => rangeLabel;
-
-export function csvEscape(rows: (string | number | null | undefined)[][]) {
-  return (
-    '\uFEFF' +
-    rows
-      .map((r) =>
-        r
-          .map((v) => {
-            const s = String(v ?? '');
-            return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-          })
-          .join(','),
-      )
-      .join('\n')
-  );
-}

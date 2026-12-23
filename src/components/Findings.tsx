@@ -9,7 +9,7 @@ import { DeadlineCountdown } from './DeadlineCountdown';
 import type { Filters } from './useFilters';
 import { MAXPH_ACTION, STATUSES } from '@/lib/constants';
 import { api, compress, download } from '@/lib/client';
-import { csvFinds, type FindingExportRow } from '@/lib/csv';
+import { XLSX_MIME, xlsxFinds, type FindingExportRow } from '@/lib/excel';
 import { dateLabel, today } from '@/lib/format';
 import { autoCloseDayLabel } from '@/lib/auto-close-schedule';
 import { wibDate } from '@/lib/wib';
@@ -406,12 +406,12 @@ export default function Findings({
             <button
               className="btn ghost"
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 const rows: FindingExportRow[] = list.map((x) => ({ date: x.date, area: x.area, n: x.n, t: x.t, finding: x.f.finding, rootCause: x.f.rootCause, plan: x.f.plan, pic: x.f.pic, due: x.f.due, status: x.f.status, photos: x.f.photos, donePhotos: x.f.donePhotos, closedAt: x.f.closedAt, closeNote: x.f.closeNote, closeType: x.f.closeType }));
-                download('temuan-audit-internal.csv', csvFinds(rows));
+                download('temuan-audit-internal.xlsx', await xlsxFinds(rows), XLSX_MIME);
               }}
             >
-              Unduh CSV temuan
+              Unduh Excel temuan
             </button>
           )}
         </div>

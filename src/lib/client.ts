@@ -128,8 +128,8 @@ export async function api<T = unknown>(url: string, opts?: RequestInit): Promise
   return data as T;
 }
 
-export function download(filename: string, text: string) {
-  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+export function download(filename: string, data: BlobPart, type = 'application/octet-stream') {
+  const blob = new Blob([data], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

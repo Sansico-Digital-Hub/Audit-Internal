@@ -5,7 +5,7 @@ import { useApp } from './ctx';
 import type { Filters } from './useFilters';
 import { BarSeries, ChartA, Hbars, SectionLegend, StdBarLegend } from './charts';
 import { STD, WARN } from '@/lib/constants';
-import { csvDept, csvScores } from '@/lib/csv';
+import { XLSX_MIME, xlsxDept, xlsxScores } from '@/lib/excel';
 import { byWeek, filterByRange, latestByArea, pKey, pLab, presetRange, rangeLabel } from '@/lib/derive';
 import { download } from '@/lib/client';
 import { downloadPdf } from '@/lib/pdf';
@@ -233,8 +233,14 @@ export function ProdDashboard({
                 {pdfBusy ? 'Menyiapkan PDF…' : 'Unduh PDF'}
               </button>
               {role !== 'prod' && (
-                <button className="btn ghost" type="button" onClick={() => download('skor-audit-internal.csv', csvScores(audits, resolveArea))}>
-                  Unduh CSV skor
+                <button
+                  className="btn ghost"
+                  type="button"
+                  onClick={async () =>
+                    download('skor-audit-internal.xlsx', await xlsxScores(audits, resolveArea), XLSX_MIME)
+                  }
+                >
+                  Unduh Excel skor
                 </button>
               )}
             </>
@@ -511,8 +517,18 @@ export function DeptDashboard({
               {pdfBusy ? 'Menyiapkan PDF…' : 'Unduh PDF'}
             </button>
             {!scoped && (
-              <button className="btn ghost" type="button" onClick={() => download('skor-audit-departemen.csv', csvDept(daudits, (id) => unitById(id)?.name || id))}>
-                Unduh CSV skor
+              <button
+                className="btn ghost"
+                type="button"
+                onClick={async () =>
+                  download(
+                    'skor-audit-departemen.xlsx',
+                    await xlsxDept(daudits, (id) => unitById(id)?.name || id),
+                    XLSX_MIME,
+                  )
+                }
+              >
+                Unduh Excel skor
               </button>
             )}
           </>
